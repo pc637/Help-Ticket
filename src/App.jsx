@@ -703,7 +703,7 @@ function DepartmentReportsPage({ summary }) {
 
 function AuthPage({ mode, initialError, onAuthenticated, demoAccounts = [] }) {
   const isSetup = mode === 'setup';
-  const [values, setValues] = useState({ displayName: '', email: '', password: '', confirmPassword: '', setupToken: '' });
+  const [values, setValues] = useState({ displayName: '', email: '', username: '', password: '', confirmPassword: '', setupToken: '' });
   const [error, setError] = useState(initialError || '');
   const [saving, setSaving] = useState(false);
   const submit = async (event) => {
@@ -717,7 +717,7 @@ function AuthPage({ mode, initialError, onAuthenticated, demoAccounts = [] }) {
     try {
       const user = isSetup
         ? await api.bootstrap({ displayName: values.displayName, email: values.email, password: values.password, setupToken: values.setupToken })
-        : await api.login({ email: values.email, password: values.password });
+        : await api.login({ username: values.username, password: values.password });
       onAuthenticated(user);
     } catch (requestError) {
       setError(requestError.message);
@@ -735,8 +735,10 @@ function AuthPage({ mode, initialError, onAuthenticated, demoAccounts = [] }) {
         <form onSubmit={submit}>
           {isSetup && <label className="form-field"><span>Full name</span><input required minLength="2" autoComplete="name" value={values.displayName} onChange={(event) => setValues({ ...values, displayName: event.target.value })} /></label>}
           {isSetup && <label className="form-field"><span>One-time setup token</span><input required autoComplete="off" value={values.setupToken} onChange={(event) => setValues({ ...values, setupToken: event.target.value })} /></label>}
-          <label className="form-field"><span>Email address</span><input required type="email" autoComplete="username" value={values.email} onChange={(event) => setValues({ ...values, email: event.target.value })} /></label>
-          <label className="form-field"><span>Password</span><input required type="password" minLength="12" autoComplete={isSetup ? 'new-password' : 'current-password'} value={values.password} onChange={(event) => setValues({ ...values, password: event.target.value })} /></label>
+          {isSetup
+            ? <label className="form-field"><span>Email address</span><input required type="email" autoComplete="username" value={values.email} onChange={(event) => setValues({ ...values, email: event.target.value })} /></label>
+            : <label className="form-field"><span>Username</span><input required autoComplete="username" value={values.username} onChange={(event) => setValues({ ...values, username: event.target.value })} /></label>}
+          <label className="form-field"><span>Password</span><input required type="password" minLength={isSetup ? 12 : undefined} autoComplete={isSetup ? 'new-password' : 'current-password'} value={values.password} onChange={(event) => setValues({ ...values, password: event.target.value })} /></label>
           {isSetup && <label className="form-field"><span>Confirm password</span><input required type="password" minLength="12" autoComplete="new-password" value={values.confirmPassword} onChange={(event) => setValues({ ...values, confirmPassword: event.target.value })} /></label>}
           {isSetup && <div className="password-hint">Use at least 12 characters. Passwords are stored as salted hashes.</div>}
           {error && <div className="form-error"><AlertCircle size={16} />{error}</div>}
@@ -746,7 +748,7 @@ function AuthPage({ mode, initialError, onAuthenticated, demoAccounts = [] }) {
             <span>Choose an account to fill its demo credentials.</span>
             {demoAccounts.map((account) => (
               <button key={account.email} type="button" className="demo-account-button"
-                onClick={() => setValues((current) => ({ ...current, email: account.email, password: account.password }))}>
+                onClick={() => setValues((current) => ({ ...current, username: account.email, password: account.password }))}>
                 <span>{account.role}</span><small>{account.email}</small>
               </button>
             ))}
