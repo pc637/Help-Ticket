@@ -1,10 +1,21 @@
+const API_BASE_URL = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
+
 async function request(path, options) {
-  const response = await fetch(path, {
+  const response = await fetch(`${API_BASE_URL}${path}`, {
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     ...options
   });
-  const result = response.status === 204 ? null : await response.json();
+  let result = null;
+  if (response.status !== 204) {
+    const contentType = response.headers.get('content-type') || '';
+    if (!contentType.toLowerCase().includes('json')) {
+      throw new Error(
+        `The API returned a non-JSON response (HTTP ${response.status}). Check that VITE_API_URL points to the deployed backend.`
+      );
+    }
+    result = await response.json();
+  }
   if (!response.ok) {
     const error = new Error(result?.error || 'The request could not be completed.');
     error.status = response.status;
