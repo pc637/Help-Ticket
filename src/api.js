@@ -38,7 +38,6 @@ async function allTickets(filters) {
 export const api = {
   authSetupStatus: () => request('/api/auth/setup-status'),
   me: () => request('/api/auth/me'),
-  bootstrap: (account) => request('/api/auth/bootstrap', { method: 'POST', body: JSON.stringify(account) }),
   login: (credentials) => request('/api/auth/login', { method: 'POST', body: JSON.stringify(credentials) }),
   logout: () => request('/api/auth/logout', { method: 'POST' }),
   dashboard: (filters = {}) => request(`/api/dashboard?${new URLSearchParams(filters)}`),

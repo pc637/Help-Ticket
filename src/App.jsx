@@ -702,23 +702,16 @@ function DepartmentReportsPage({ summary }) {
   );
 }
 
-function AuthPage({ mode, initialError, onAuthenticated, demoAccounts = [] }) {
-  const isSetup = mode === 'setup';
-  const [values, setValues] = useState({ displayName: '', email: '', username: '', password: '', confirmPassword: '', setupToken: '' });
+function AuthPage({ initialError, onAuthenticated, demoAccounts = [] }) {
+  const [values, setValues] = useState({ username: '', password: '' });
   const [error, setError] = useState(initialError || '');
   const [saving, setSaving] = useState(false);
   const submit = async (event) => {
     event.preventDefault();
     setError('');
-    if (isSetup && values.password !== values.confirmPassword) {
-      setError('The passwords do not match.');
-      return;
-    }
     setSaving(true);
     try {
-      const user = isSetup
-        ? await api.bootstrap({ displayName: values.displayName, email: values.email, password: values.password, setupToken: values.setupToken })
-        : await api.login({ username: values.username, password: values.password });
+      const user = await api.login({ username: values.username, password: values.password });
       onAuthenticated(user);
     } catch (requestError) {
       setError(requestError.message);
@@ -731,20 +724,14 @@ function AuthPage({ mode, initialError, onAuthenticated, demoAccounts = [] }) {
       <section className="auth-card">
         <img src="/vishal-technopower-logo.png" alt="Vishal Technopower" />
         <div className="auth-icon"><LockKeyhole size={21} /></div>
-        <h1>{isSetup ? 'Set up your administrator account' : 'Sign in to Help Tickets'}</h1>
-        <p>{isSetup ? 'Create the first account. It will have Administrator access.' : 'Use your company account to continue.'}</p>
+        <h1>Sign in to Help Tickets</h1>
+        <p>Use your company account to continue.</p>
         <form onSubmit={submit}>
-          {isSetup && <label className="form-field"><span>Full name</span><input required minLength="2" autoComplete="name" value={values.displayName} onChange={(event) => setValues({ ...values, displayName: event.target.value })} /></label>}
-          {isSetup && <label className="form-field"><span>One-time setup token</span><input required autoComplete="off" value={values.setupToken} onChange={(event) => setValues({ ...values, setupToken: event.target.value })} /></label>}
-          {isSetup
-            ? <label className="form-field"><span>Email address</span><input required type="email" autoComplete="username" value={values.email} onChange={(event) => setValues({ ...values, email: event.target.value })} /></label>
-            : <label className="form-field"><span>Username</span><input required autoComplete="username" value={values.username} onChange={(event) => setValues({ ...values, username: event.target.value })} /></label>}
-          <label className="form-field"><span>Password</span><input required type="password" minLength={isSetup ? 12 : undefined} autoComplete={isSetup ? 'new-password' : 'current-password'} value={values.password} onChange={(event) => setValues({ ...values, password: event.target.value })} /></label>
-          {isSetup && <label className="form-field"><span>Confirm password</span><input required type="password" minLength="12" autoComplete="new-password" value={values.confirmPassword} onChange={(event) => setValues({ ...values, confirmPassword: event.target.value })} /></label>}
-          {isSetup && <div className="password-hint">Use at least 12 characters. Passwords are stored as salted hashes.</div>}
+          <label className="form-field"><span>Username</span><input required autoComplete="username" value={values.username} onChange={(event) => setValues({ ...values, username: event.target.value })} /></label>
+          <label className="form-field"><span>Password</span><input required type="password" autoComplete="current-password" value={values.password} onChange={(event) => setValues({ ...values, password: event.target.value })} /></label>
           {error && <div className="form-error"><AlertCircle size={16} />{error}</div>}
-          <button className="primary-button auth-submit" disabled={saving}>{saving ? 'Please wait…' : isSetup ? 'Create administrator' : 'Sign in'}<ArrowRight size={15} /></button>
-          {!isSetup && demoAccounts.length > 0 && <div className="demo-access">
+          <button className="primary-button auth-submit" disabled={saving}>{saving ? 'Please wait…' : 'Sign in'}<ArrowRight size={15} /></button>
+          {demoAccounts.length > 0 && <div className="demo-access">
             <b>Development demo accounts</b>
             <span>Choose an account to fill its demo credentials.</span>
             {demoAccounts.map((account) => (
@@ -868,7 +855,8 @@ export default function App() {
         if (!active) return;
         setDemoAccounts(setup.demoAccounts || []);
         if (setup.setupRequired) {
-          setAuthState('setup');
+          setAuthError('No administrator account exists yet. Set ADMIN_EMAIL and ADMIN_PASSWORD on the backend, then restart it.');
+          setAuthState('login');
           return;
         }
         const user = await api.me();
@@ -1033,7 +1021,7 @@ export default function App() {
   };
   if (authState === 'checking') return <div className="auth-page"><div className="loading-state">Checking your sign-in…</div></div>;
   if (authState !== 'authenticated' || !authUser) {
-    return <AuthPage mode={authState === 'setup' ? 'setup' : 'login'} initialError={authError}
+    return <AuthPage initialError={authError}
       onAuthenticated={handleAuthenticated} demoAccounts={demoAccounts} />;
   }
   const mayUpdateStatus = ['Administrator', 'PC Accountable', 'Assigned Employee'].includes(authUser.role);
