@@ -24,6 +24,17 @@ async function request(path, options) {
   return result;
 }
 
+// The API returns tickets in pages; collect every page so filters and exports are complete.
+async function allTickets(filters) {
+  const items = [];
+  for (let page = 1; ; page += 1) {
+    const result = await request(`/api/tickets?${new URLSearchParams({ ...filters, page, pageSize: 100 })}`);
+    items.push(...result.items);
+    if (!result.items.length || items.length >= result.total) break;
+  }
+  return [...new Map(items.map((ticket) => [ticket.id, ticket])).values()];
+}
+
 export const api = {
   authSetupStatus: () => request('/api/auth/setup-status'),
   me: () => request('/api/auth/me'),
@@ -31,7 +42,7 @@ export const api = {
   login: (credentials) => request('/api/auth/login', { method: 'POST', body: JSON.stringify(credentials) }),
   logout: () => request('/api/auth/logout', { method: 'POST' }),
   dashboard: (filters = {}) => request(`/api/dashboard?${new URLSearchParams(filters)}`),
-  tickets: (filters = {}) => request(`/api/tickets?${new URLSearchParams(filters)}`),
+  tickets: (filters = {}) => allTickets(filters),
   lookups: () => request('/api/lookups'),
   users: () => request('/api/users'),
   notifications: () => request('/api/notifications'),

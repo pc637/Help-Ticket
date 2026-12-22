@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, Route, Routes, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Activity, AlertCircle, ArrowDown, ArrowRight, Bell, BriefcaseBusiness, CalendarDays,
@@ -310,6 +310,11 @@ function TicketTable({ tickets, onStatusChange, editableStatuses = [], compact =
   );
 }
 
+// Calendar date in India (UTC+05:30, no daylight saving), as YYYY-MM-DD.
+function indiaDate(daysAgo = 0) {
+  return new Date(Date.now() + 5.5 * 3600000 - daysAgo * 86400000).toISOString().slice(0, 10);
+}
+
 function formatDate(value) {
   if (!value) return '—';
   return new Date(`${value}T00:00:00`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
@@ -420,7 +425,7 @@ function TicketsPage({ title, tickets, loading, search, setSearch, filter, setFi
 
 function NewTicket({ lookups, onCreate }) {
   const navigate = useNavigate();
-  const [values, setValues] = useState({ source: 'Email', urgency: 'Moderate', department: 'Project', issue_date: new Date().toISOString().slice(0, 10) });
+  const [values, setValues] = useState({ source: 'Email', urgency: 'Moderate', department: 'Project', issue_date: indiaDate() });
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const fields = [
@@ -458,6 +463,9 @@ function NewTicket({ lookups, onCreate }) {
             <label key={name} className="form-field"><span>{label} *</span>
               {options === 'date'
                 ? <input type="date" required value={values[name] || ''} onChange={(event) => setValues({ ...values, [name]: event.target.value })} />
+                : name === 'project'
+                  ? <><input required list="project-options" placeholder="Choose or type a project" value={values.project || ''} onChange={(event) => setValues({ ...values, project: event.target.value })} />
+                    <datalist id="project-options">{options.map((option) => <option key={option} value={option} />)}</datalist></>
                 : <select required value={values[name] || ''} onChange={(event) => setValues({ ...values, [name]: event.target.value })}>
                   <option value="">Select {label}</option>{options.map((option) => <option key={option}>{option}</option>)}
                 </select>}
@@ -474,23 +482,16 @@ function NewTicket({ lookups, onCreate }) {
   );
 }
 
-function InsightsPage({ title, icon: Icon, summary, tickets }) {
-  const rows = title.includes('Project')
-    ? summary.projectCounts.map((item) => ({ name: item.name, total: item.count, pending: tickets.filter((ticket) => ticket.project === item.name && !['Resolved', 'Closed'].includes(ticket.status)).length }))
-    : title.includes('Department')
-      ? summary.departmentCounts.map((item) => ({ name: item.name, total: item.count, pending: tickets.filter((ticket) => ticket.department === item.name && !['Resolved', 'Closed'].includes(ticket.status)).length }))
-      : summary.employeeCounts.map((item) => {
-        const assigned = tickets.filter((ticket) => ticket.assigned_to === item.name);
-        const completed = assigned.filter((ticket) => ticket.actual_date);
-        const onTime = completed.filter((ticket) => ticket.actual_date <= ticket.planned_date).length;
-        return { name: item.name, total: item.count, pending: assigned.filter((ticket) => !['Resolved', 'Closed'].includes(ticket.status)).length, onTime: completed.length ? `${Math.round(onTime / completed.length * 100)}%` : '—' };
-      });
+function InsightsPage({ title, icon: Icon, summary }) {
+  const byProject = title.includes('Project');
+  const rows = [...((byProject ? summary.projectMetrics : summary.employeeMetrics) || [])]
+    .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
   return (
     <div className="page-content">
       <PageHeading icon={Icon} title={title} description="Live performance calculated from ticket records." />
       <section className="panel insight-panel"><div className="table-scroll"><table>
-        <thead><tr><th>{title.includes('Project') ? 'Project' : title.includes('Department') ? 'Department' : 'Employee'}</th><th>Total Tickets</th><th>Pending</th>{title.includes('Performance') && <th>On-Time Resolution</th>}<th>Ticket Register</th></tr></thead>
-        <tbody>{rows.map((row) => <tr key={row.name}><td className="project-cell">{row.name}</td><td>{row.total}</td><td>{row.pending}</td>{row.onTime && <td>{row.onTime}</td>}<td><NavLink className="panel-link" to="/tickets">View tickets <ArrowRight size={14} /></NavLink></td></tr>)}</tbody>
+        <thead><tr><th>{byProject ? 'Project' : 'Employee'}</th><th>Total Tickets</th><th>Pending</th>{!byProject && <th>On-Time Resolution</th>}<th>Ticket Register</th></tr></thead>
+        <tbody>{rows.map((row) => <tr key={row.name}><td className="project-cell">{row.name}</td><td>{row.total}</td><td>{row.pending}</td>{!byProject && <td>{row.resolved ? `${Math.round(row.onTimeResolved / row.resolved * 100)}%` : '—'}</td>}<td><NavLink className="panel-link" to="/tickets">View tickets <ArrowRight size={14} /></NavLink></td></tr>)}</tbody>
       </table></div></section>
     </div>
   );
@@ -858,7 +859,6 @@ export default function App() {
   const [assignmentToast, setAssignmentToast] = useState(null);
   const [ticketFilter, setTicketFilter] = useState({});
   const [filters, setFilters] = useState({});
-  const [navigateFilter, setNavigateFilter] = useState(null);
   const [dateRange, setDateRange] = useState('all');
   useEffect(() => {
     let active = true;
@@ -884,20 +884,24 @@ export default function App() {
     checkSession();
     return () => { active = false; };
   }, []);
+  const latestLoad = useRef(0);
   const loadData = useCallback(async () => {
     if (!authUser) return;
+    const load = ++latestLoad.current;
     setLoading(true);
     setError('');
     try {
-      const [dashboard, ticketResult, lookupData] = await Promise.all([
+      const [dashboard, ticketRows, lookupData] = await Promise.all([
         api.dashboard(filters),
         api.tickets({ ...filters, search }),
         api.lookups()
       ]);
+      if (load !== latestLoad.current) return;
       setSummary(dashboard);
-      setTickets(ticketResult.items);
+      setTickets(ticketRows);
       setLookups(lookupData);
     } catch (requestError) {
+      if (load !== latestLoad.current) return;
       if (requestError.status === 401) {
         setAuthUser(null);
         setAuthState('login');
@@ -906,7 +910,7 @@ export default function App() {
         setError(requestError.message);
       }
     } finally {
-      setLoading(false);
+      if (load === latestLoad.current) setLoading(false);
     }
   }, [authUser, filters, search]);
   useEffect(() => { if (authUser) loadData(); }, [authUser, loadData]);
@@ -963,13 +967,6 @@ export default function App() {
       clearTimeout(toastTimer);
     };
   }, [authUser?.id]);
-  useEffect(() => {
-    if (!navigateFilter) return;
-    if (navigateFilter.employee) setTicketFilter({ employee: navigateFilter.employee });
-    else if (navigateFilter.project) setTicketFilter({ project: navigateFilter.project });
-    else setTicketFilter({ status: navigateFilter.status });
-    setNavigateFilter(null);
-  }, [navigateFilter]);
   const globalSearch = useMemo(() => search.trim(), [search]);
   const updateStatus = async (ticket, status) => {
     try {
@@ -978,7 +975,7 @@ export default function App() {
         reason = window.prompt(`Enter a reason for setting this ticket to ${status}:`) || '';
         if (!reason.trim()) return;
       }
-      const actualDate = status === 'Resolved' ? new Date().toISOString().slice(0, 10) : undefined;
+      const actualDate = status === 'Resolved' ? indiaDate() : undefined;
       await api.updateStatus(ticket.id, status, actualDate, reason);
       await loadData();
     } catch (requestError) {
@@ -1004,8 +1001,7 @@ export default function App() {
     }
   };
   const chooseFilter = (status = '', project = '', employee = '', urgency = '') => {
-    if (employee) setNavigateFilter({ employee });
-    else setNavigateFilter({ status, project, urgency });
+    setTicketFilter({ status, project, employee, urgency });
     navigate('/tickets');
   };
   const changeDateRange = (days) => {
@@ -1015,10 +1011,7 @@ export default function App() {
       return;
     }
     setDateRange(days);
-    const to = new Date();
-    const from = new Date(to);
-    from.setDate(from.getDate() - Number(days));
-    setFilters({ from: from.toISOString().slice(0, 10), to: to.toISOString().slice(0, 10) });
+    setFilters({ from: indiaDate(Number(days)), to: indiaDate() });
   };
   const handleAuthenticated = (user) => {
     setAuthUser(user);
@@ -1061,10 +1054,10 @@ export default function App() {
           <Route path="/tickets" element={<TicketsPage title="Help Ticket Management" tickets={tickets} loading={loading} search={globalSearch} setSearch={setSearch} filter={ticketFilter} setFilter={setTicketFilter} onStatusChange={mayUpdateStatus ? updateStatus : null} user={authUser} />} />
           <Route path="/new-ticket" element={allowRole(authUser, ['Administrator', 'PC Accountable', 'Ticket Creator'], <NewTicket lookups={lookups} onCreate={handleCreate} />)} />
           <Route path="/assigned" element={allowRole(authUser, ['Administrator', 'Assigned Employee'], <TicketsPage title="My Assigned Tickets" tickets={tickets} loading={loading} search={globalSearch} setSearch={setSearch} filter={ticketFilter} setFilter={setTicketFilter} onStatusChange={mayUpdateStatus ? updateStatus : null} user={authUser} />)} />
-          <Route path="/projects" element={allowRole(authUser, ['Administrator', 'Management', 'PC Accountable'], <InsightsPage title="Project-wise Tickets" icon={BriefcaseBusiness} summary={summary || emptySummary} tickets={tickets} />)} />
+          <Route path="/projects" element={allowRole(authUser, ['Administrator', 'Management', 'PC Accountable'], <InsightsPage title="Project-wise Tickets" icon={BriefcaseBusiness} summary={summary || emptySummary} />)} />
           <Route path="/performance" element={allowRole(authUser, ['Administrator', 'Management'], <EmployeePerformancePage summary={summary || emptySummary} />)} />
           <Route path="/departments" element={allowRole(authUser, ['Administrator', 'Management'], <DepartmentReportsPage summary={summary || emptySummary} />)} />
-          <Route path="/analytics" element={allowRole(authUser, ['Administrator', 'Management', 'PC Accountable'], <InsightsPage title="Ticket Analytics" icon={Activity} summary={summary || emptySummary} tickets={tickets} />)} />
+          <Route path="/analytics" element={allowRole(authUser, ['Administrator', 'Management', 'PC Accountable'], <InsightsPage title="Ticket Analytics" icon={Activity} summary={summary || emptySummary} />)} />
           <Route path="/import" element={allowRole(authUser, ['Administrator'], <ComingSoon title="Historical Data Import" icon={ArrowDown} />)} />
           <Route path="/settings" element={allowRole(authUser, ['Administrator'], <ComingSoon title="Master Settings" icon={Settings} />)} />
           <Route path="/users" element={allowRole(authUser, ['Administrator'], <UsersPage />)} />
@@ -1078,5 +1071,5 @@ export default function App() {
 }
 
 const emptySummary = {
-  projectCounts: [], employeeCounts: [], departmentCounts: [], employeeMetrics: [], departmentMetrics: []
+  projectMetrics: [], employeeMetrics: [], departmentMetrics: []
 };
