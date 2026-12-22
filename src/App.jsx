@@ -277,7 +277,7 @@ function StatusBadge({ status }) {
   return <span className={`status-badge ${statusColor[status] || 'slate'}`}><i />{status}</span>;
 }
 
-function TicketTable({ tickets, onStatusChange, editableStatuses = [], compact = false }) {
+function TicketTable({ tickets, onStatusChange, onDone, editableStatuses = [], compact = false }) {
   if (!tickets.length) return <div className="empty-state"><Ticket size={24} /><b>No tickets found</b><span>Try changing the filters or create a new ticket.</span></div>;
   return (
     <div className="table-scroll"><table className={compact ? 'compact-table' : ''}>
@@ -286,6 +286,7 @@ function TicketTable({ tickets, onStatusChange, editableStatuses = [], compact =
         {!compact && <th>Planned Resolution</th>}
         <th>Status</th>{!compact && <th>Urgency</th>}
         {!compact && <th>Delay</th>}
+        {onDone && <th>Complete</th>}
       </tr></thead>
       <tbody>{tickets.map((ticket) => {
         const nextStatuses = editableStatuses.filter((status) => allowedStatusTransitions[ticket.status]?.includes(status));
@@ -304,6 +305,8 @@ function TicketTable({ tickets, onStatusChange, editableStatuses = [], compact =
           </td>
           {!compact && <td><span className={`urgency urgency-${ticket.urgency.toLowerCase().replace(' ', '-')}`}>{ticket.urgency}</span></td>}
           {!compact && <td>{ticket.overdue_days > 0 ? <span className="delay-value">{ticket.overdue_days}d overdue</span> : ticket.delay_days > 0 ? `${ticket.delay_days}d late` : '—'}</td>}
+          {onDone && <td>{['Draft', 'Resolved', 'Closed', 'Cancelled'].includes(ticket.status) ? '—'
+            : <button className="secondary-button" onClick={() => onDone(ticket)} aria-label={`Mark ${ticket.ticket_number} as done`}><Check size={14} /> Done</button>}</td>}
         </tr>;
       })}</tbody>
     </table></div>
@@ -313,6 +316,15 @@ function TicketTable({ tickets, onStatusChange, editableStatuses = [], compact =
 // Calendar date in India (UTC+05:30, no daylight saving), as YYYY-MM-DD.
 function indiaDate(daysAgo = 0) {
   return new Date(Date.now() + 5.5 * 3600000 - daysAgo * 86400000).toISOString().slice(0, 10);
+}
+
+// Days allowed for each urgency, as used in the original help ticket sheet.
+const resolutionDays = { Highest: 3, High: 7, Moderate: 10, Low: 15, 'Very Low': 20 };
+
+function plannedDate(issueDate, urgency) {
+  const days = resolutionDays[urgency];
+  if (!issueDate || !days) return '';
+  return new Date(Date.parse(issueDate) + days * 86400000).toISOString().slice(0, 10);
 }
 
 function formatDate(value) {
@@ -375,7 +387,7 @@ function Dashboard({ summary, loading, onFilter, onRangeChange, dateRange }) {
   );
 }
 
-function TicketsPage({ title, tickets, loading, search, setSearch, filter, setFilter, onStatusChange, user }) {
+function TicketsPage({ title, tickets, loading, search, setSearch, filter, setFilter, onStatusChange, onDone, user }) {
   const [searchParams] = useSearchParams();
   useEffect(() => {
     const status = searchParams.get('status');
@@ -417,7 +429,7 @@ function TicketsPage({ title, tickets, loading, search, setSearch, filter, setFi
           </select>
           <button className="secondary-button" onClick={exportCsv}><ArrowDown size={15} /> Export CSV</button>
         </div>
-        {loading ? <div className="loading-state">Loading tickets…</div> : <TicketTable tickets={filtered} onStatusChange={onStatusChange} editableStatuses={roleStatusOptions[user.role] || []} />}
+        {loading ? <div className="loading-state">Loading tickets…</div> : <TicketTable tickets={filtered} onStatusChange={onStatusChange} onDone={onDone} editableStatuses={roleStatusOptions[user.role] || []} />}
       </section>
     </div>
   );
@@ -425,7 +437,15 @@ function TicketsPage({ title, tickets, loading, search, setSearch, filter, setFi
 
 function NewTicket({ lookups, onCreate }) {
   const navigate = useNavigate();
-  const [values, setValues] = useState({ source: 'Email', urgency: 'Moderate', department: 'Project', issue_date: indiaDate() });
+  const [values, setValues] = useState(() => {
+    const issueDate = indiaDate();
+    return { source: 'Email', urgency: 'Moderate', department: 'Project', issue_date: issueDate, planned_date: plannedDate(issueDate, 'Moderate') };
+  });
+  const change = (name, value) => setValues((current) => {
+    const next = { ...current, [name]: value };
+    if (name === 'urgency' || name === 'issue_date') next.planned_date = plannedDate(next.issue_date, next.urgency);
+    return next;
+  });
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const fields = [
@@ -462,11 +482,11 @@ function NewTicket({ lookups, onCreate }) {
           {fields.map(([name, label, options]) => (
             <label key={name} className="form-field"><span>{label} *</span>
               {options === 'date'
-                ? <input type="date" required value={values[name] || ''} onChange={(event) => setValues({ ...values, [name]: event.target.value })} />
+                ? <input type="date" required value={values[name] || ''} onChange={(event) => change(name, event.target.value)} />
                 : name === 'project'
                   ? <><input required list="project-options" placeholder="Choose or type a project" value={values.project || ''} onChange={(event) => setValues({ ...values, project: event.target.value })} />
                     <datalist id="project-options">{options.map((option) => <option key={option} value={option} />)}</datalist></>
-                : <select required value={values[name] || ''} onChange={(event) => setValues({ ...values, [name]: event.target.value })}>
+                : <select required value={values[name] || ''} onChange={(event) => change(name, event.target.value)}>
                   <option value="">Select {label}</option>{options.map((option) => <option key={option}>{option}</option>)}
                 </select>}
             </label>
@@ -626,6 +646,17 @@ function EmployeePerformancePage({ summary }) {
           </div></div> : <div className="empty-chart">No employee ticket data available.</div>}
         </Panel>
       </div>
+      <Panel title="Employee summary" icon={ListChecks}>
+        <p className="report-note">A ticket finished on or before its planned date is on time. Percentages use completed tickets only.</p>
+        <div className="table-scroll"><table>
+          <thead><tr><th>Employee</th><th>Tickets</th><th>Completed</th><th>Not done</th><th>Overdue now</th><th>Done late</th><th>Late %</th><th>On time %</th></tr></thead>
+          <tbody>{chartRows.map((row) => {
+            const late = row.resolved - row.onTimeResolved;
+            return <tr key={row.name}><td className="project-cell">{row.name}</td><td>{row.total}</td><td>{row.resolved}</td><td>{row.pending}</td><td>{row.overdue}</td><td>{late}</td>
+              <td>{row.resolved ? `${100 - row.onTimeRate}%` : '—'}</td><td>{row.resolved ? `${row.onTimeRate}%` : '—'}</td></tr>;
+          })}</tbody>
+        </table></div>
+      </Panel>
     </div>
   );
 }
@@ -970,6 +1001,15 @@ export default function App() {
       setError(requestError.message);
     }
   };
+  const markDone = async (ticket) => {
+    if (!window.confirm(`Mark ${ticket.ticket_number} (${ticket.project}) as done today?`)) return;
+    try {
+      await api.markDone(ticket.id);
+      await loadData();
+    } catch (requestError) {
+      setError(requestError.message);
+    }
+  };
   const handleCreate = async () => { await loadData(); };
   const openNotification = async (item) => {
     try {
@@ -1024,6 +1064,7 @@ export default function App() {
     return <AuthPage initialError={authError}
       onAuthenticated={handleAuthenticated} demoAccounts={demoAccounts} />;
   }
+  const mayMarkDone = ['Administrator', 'Assigned Employee'].includes(authUser.role);
   const mayUpdateStatus = ['Administrator', 'PC Accountable', 'Assigned Employee'].includes(authUser.role);
   return (
     <div className="app-shell">
@@ -1039,9 +1080,9 @@ export default function App() {
         {error && <div className="global-error"><AlertCircle size={17} /><span>{error}</span><button onClick={() => setError('')} aria-label="Dismiss error"><X size={16} /></button></div>}
         <Routes>
           <Route path="/" element={<Dashboard summary={summary} loading={loading} onFilter={chooseFilter} onRangeChange={changeDateRange} dateRange={dateRange} />} />
-          <Route path="/tickets" element={<TicketsPage title="Help Ticket Management" tickets={tickets} loading={loading} search={globalSearch} setSearch={setSearch} filter={ticketFilter} setFilter={setTicketFilter} onStatusChange={mayUpdateStatus ? updateStatus : null} user={authUser} />} />
+          <Route path="/tickets" element={<TicketsPage title="Help Ticket Management" onDone={mayMarkDone ? markDone : null} tickets={tickets} loading={loading} search={globalSearch} setSearch={setSearch} filter={ticketFilter} setFilter={setTicketFilter} onStatusChange={mayUpdateStatus ? updateStatus : null} user={authUser} />} />
           <Route path="/new-ticket" element={allowRole(authUser, ['Administrator', 'PC Accountable', 'Ticket Creator'], <NewTicket lookups={lookups} onCreate={handleCreate} />)} />
-          <Route path="/assigned" element={allowRole(authUser, ['Administrator', 'Assigned Employee'], <TicketsPage title="My Assigned Tickets" tickets={tickets} loading={loading} search={globalSearch} setSearch={setSearch} filter={ticketFilter} setFilter={setTicketFilter} onStatusChange={mayUpdateStatus ? updateStatus : null} user={authUser} />)} />
+          <Route path="/assigned" element={allowRole(authUser, ['Administrator', 'Assigned Employee'], <TicketsPage title="My Assigned Tickets" onDone={mayMarkDone ? markDone : null} tickets={tickets} loading={loading} search={globalSearch} setSearch={setSearch} filter={ticketFilter} setFilter={setTicketFilter} onStatusChange={mayUpdateStatus ? updateStatus : null} user={authUser} />)} />
           <Route path="/projects" element={allowRole(authUser, ['Administrator', 'Management', 'PC Accountable'], <InsightsPage title="Project-wise Tickets" icon={BriefcaseBusiness} summary={summary || emptySummary} />)} />
           <Route path="/performance" element={allowRole(authUser, ['Administrator', 'Management'], <EmployeePerformancePage summary={summary || emptySummary} />)} />
           <Route path="/departments" element={allowRole(authUser, ['Administrator', 'Management'], <DepartmentReportsPage summary={summary || emptySummary} />)} />

@@ -50,6 +50,7 @@ export const api = {
   setUserRole: (id, role) => request(`/api/users/${id}/role`, { method: 'PATCH', body: JSON.stringify({ role }) }),
   setUserActive: (id, active) => request(`/api/users/${id}/active`, { method: 'PATCH', body: JSON.stringify({ active }) }),
   createTicket: (ticket) => request('/api/tickets', { method: 'POST', body: JSON.stringify(ticket) }),
+  markDone: (id) => request(`/api/tickets/${id}/done`, { method: 'POST' }),
   updateStatus: (id, status, actualDate, reason) => request(`/api/tickets/${id}/status`, {
     method: 'PATCH',
     body: JSON.stringify({ status, actual_date: actualDate, reason })
