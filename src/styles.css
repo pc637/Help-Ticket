@@ -279,3 +279,44 @@ th { font-size: 11px; }td { font-size: 12px; }
   .report-page .page-heading h1 { font-size: 18px; }
 }
 
+.ticket-form { overflow: visible; }
+.project-picker-control { position: relative; }
+.form-field .project-picker-control input { padding-right: 36px; text-overflow: ellipsis; }
+.project-picker-control>button { position: absolute; top: 1px; right: 1px; bottom: 1px; display: grid; width: 34px; place-items: center; padding: 0; color: #385573; border: 0; background: transparent; }
+.project-menu { position: absolute; z-index: 5; top: calc(100% + 4px); right: 0; left: 0; overflow: hidden; border: 1px solid #d3deea; border-radius: 6px; background: #fff; box-shadow: 0 8px 22px #102d5226; }
+.project-menu ul { max-height: 250px; margin: 0; padding: 4px; overflow-y: auto; list-style: none; }
+.project-menu li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 9px; color: #1c3c62; border-radius: 4px; cursor: pointer; font-size: 12px; font-weight: 400; line-height: 1.35; }
+.project-menu li span { min-width: 0; overflow-wrap: anywhere; }
+.project-menu li svg { flex: 0 0 auto; }
+.project-menu li.active { background: #edf4fb; }
+.project-menu li[aria-selected="true"] { color: #1769b2; font-weight: 650; }
+.project-menu p { margin: 0; padding: 9px 13px; color: #52657d; font-size: 11px; font-weight: 400; line-height: 1.4; overflow-wrap: anywhere; }
+.project-menu ul:empty { display: none; }
+
+.ticket-row { cursor: pointer; }
+.ticket-dialog { width: min(680px, calc(100vw - 24px)); max-width: none; max-height: calc(100vh - 32px); margin: auto; padding: 0; overflow: hidden; color: #1c3c62; border: 0; border-radius: 8px; background: #fff; box-shadow: 0 16px 44px #102d5240; }
+.ticket-dialog::backdrop { background: #061a2d80; }
+.ticket-dialog-content { display: flex; max-height: calc(100vh - 32px); flex-direction: column; }
+.ticket-dialog header { display: flex; align-items: center; gap: 12px; padding: 14px 18px; border-bottom: 1px solid #e4ebf2; }
+.ticket-dialog header>div { min-width: 0; margin-right: auto; }
+.ticket-dialog h2 { margin: 0; color: #15345d; font-size: 17px; font-weight: 700; }
+.ticket-dialog header p { margin: 2px 0 0; color: #52657d; font-size: 13px; overflow-wrap: anywhere; }
+.ticket-dialog header .status-badge { flex: 0 0 auto; font-size: 12px; }
+.ticket-dialog-close { display: grid; flex: 0 0 32px; height: 32px; place-items: center; padding: 0; color: #385573; border: 0; border-radius: 5px; background: transparent; }
+.ticket-dialog-close:hover { background: #edf4fb; }
+.ticket-dialog-body { padding: 16px 18px 18px; overflow-y: auto; font-size: 13px; }
+.ticket-dialog h3 { margin: 0 0 6px; color: #23476e; font-size: 13px; font-weight: 700; }
+.ticket-dialog-issue { margin: 0; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ticket-dialog dl { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 14px; margin: 16px 0; padding: 16px 0; border-top: 1px solid #e4ebf2; border-bottom: 1px solid #e4ebf2; }
+.ticket-dialog dt { color: #61728a; font-size: 12px; }
+.ticket-dialog dd { margin: 2px 0 0; font-weight: 600; overflow-wrap: anywhere; }
+.ticket-dialog ul { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.ticket-dialog li { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; }
+.ticket-dialog li span { grid-column: 1; color: #52657d; overflow-wrap: anywhere; }
+.ticket-dialog li time { grid-column: 2; grid-row: 1; color: #61728a; font-size: 12px; }
+.ticket-dialog-error { color: #a83735; }
+@media (max-width: 600px) { .ticket-dialog dl { grid-template-columns: repeat(2,minmax(0,1fr)); }.ticket-dialog li { grid-template-columns: 1fr; }.ticket-dialog li time { grid-column: 1; grid-row: auto; } }
+
+.email-view,.email-edit { display: flex; align-items: center; gap: 8px; }
+.email-edit input { width: 230px; height: 34px; padding: 0 10px; color: #1c3c62; border: 1px solid #d7e1eb; border-radius: 5px; outline: 0; font-size: 12px; }
+.email-edit input:focus { border-color: #5da4e2; box-shadow: 0 0 0 3px #1769b218; }

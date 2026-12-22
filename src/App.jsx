@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, Route, Routes, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Activity, AlertCircle, ArrowDown, ArrowRight, Bell, BriefcaseBusiness, CalendarDays,
-  Check, CirclePlus, Clock3, FileBarChart, Flag, Grid2X2,
+  Check, ChevronDown, CirclePlus, Clock3, FileBarChart, Flag, Grid2X2,
   LayoutDashboard, ListChecks, LockKeyhole, LogOut, Menu, PanelLeftClose,
   PanelLeftOpen, Search, Settings,
   ShieldCheck, Ticket, UserPlus, UsersRound, X
@@ -21,8 +21,7 @@ const links = [
   { to: '/projects', label: 'Project-wise Tickets', icon: BriefcaseBusiness },
   { to: '/performance', label: 'Employee Performance', icon: UsersRound },
   { to: '/departments', label: 'Department-wise Reports', icon: FileBarChart },
-  { to: '/analytics', label: 'Ticket Analytics', icon: Activity },
-  { to: '/import', label: 'Historical Data Import', icon: ArrowDown }
+  { to: '/analytics', label: 'Ticket Analytics', icon: Activity }
 ];
 const adminLinks = [
   { to: '/settings', label: 'Master Settings', icon: Settings },
@@ -277,10 +276,61 @@ function StatusBadge({ status }) {
   return <span className={`status-badge ${statusColor[status] || 'slate'}`}><i />{status}</span>;
 }
 
+function TicketDetails({ ticket, onClose }) {
+  const dialogRef = useRef(null);
+  const [activities, setActivities] = useState(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    if (!dialogRef.current.open) dialogRef.current.showModal();
+  }, []);
+  useEffect(() => {
+    let active = true;
+    api.ticket(ticket.id)
+      .then((result) => { if (active) setActivities(result.activities); })
+      .catch((requestError) => { if (active) setError(requestError.message); });
+    return () => { active = false; };
+  }, [ticket.id]);
+  const delay = ticket.overdue_days > 0 ? `${ticket.overdue_days} days overdue`
+    : ticket.delay_days > 0 ? `${ticket.delay_days} days late`
+      : ticket.actual_date ? 'On time' : '—';
+  const details = [
+    ['Raised By', ticket.raised_by], ['Assigned To', ticket.assigned_to], ['PC Accountable', ticket.accountable],
+    ['Department', ticket.department], ['Source', ticket.source], ['Urgency', ticket.urgency],
+    ['Date of Issue', formatDate(ticket.issue_date)], ['Planned Resolution', formatDate(ticket.planned_date)],
+    ['Actual Resolution', formatDate(ticket.actual_date)], ['Delay', delay]
+  ];
+  return (
+    <dialog ref={dialogRef} className="ticket-dialog" aria-labelledby="ticket-dialog-title" onClose={onClose}
+      onClick={(event) => { if (event.target === dialogRef.current) dialogRef.current.close(); }}>
+      <div className="ticket-dialog-content">
+        <header>
+          <div><h2 id="ticket-dialog-title">{ticket.ticket_number}</h2><p>{ticket.project}</p></div>
+          <StatusBadge status={ticket.status} />
+          <button type="button" className="ticket-dialog-close" aria-label="Close ticket details" onClick={() => dialogRef.current.close()}><X size={18} /></button>
+        </header>
+        <div className="ticket-dialog-body">
+          <h3>Issue</h3>
+          <p className="ticket-dialog-issue">{ticket.description}</p>
+          <dl>{details.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || '—'}</dd></div>)}</dl>
+          <h3>History</h3>
+          {error ? <p className="ticket-dialog-error">Could not load the history: {error}</p>
+            : !activities ? <p className="muted">Loading history…</p>
+              : !activities.length ? <p className="muted">No history recorded.</p>
+                : <ul>{activities.map((activity, index) => (
+                  <li key={index}><b>{activity.action}</b><span>{activity.detail}</span>
+                    <time dateTime={activity.created_at}>{new Date(activity.created_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' })}</time></li>
+                ))}</ul>}
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
 function TicketTable({ tickets, onStatusChange, onDone, editableStatuses = [], compact = false }) {
+  const [selected, setSelected] = useState(null);
   if (!tickets.length) return <div className="empty-state"><Ticket size={24} /><b>No tickets found</b><span>Try changing the filters or create a new ticket.</span></div>;
   return (
-    <div className="table-scroll"><table className={compact ? 'compact-table' : ''}>
+    <><div className="table-scroll"><table className={compact ? 'compact-table' : ''}>
       <thead><tr>
         <th>Ticket No.</th><th>Project</th><th>Issue</th><th>Assigned To</th>
         {!compact && <th>Planned Resolution</th>}
@@ -290,8 +340,9 @@ function TicketTable({ tickets, onStatusChange, onDone, editableStatuses = [], c
       </tr></thead>
       <tbody>{tickets.map((ticket) => {
         const nextStatuses = editableStatuses.filter((status) => allowedStatusTransitions[ticket.status]?.includes(status));
-        return <tr key={ticket.id}>
-          <td><button className="ticket-link" title={ticket.id}>{ticket.ticket_number}</button></td>
+        // The whole row opens the ticket, except the status list and Done button inside it.
+        return <tr key={ticket.id} className="ticket-row" onClick={(event) => { if (!event.target.closest('select, button')) setSelected(ticket); }}>
+          <td><button type="button" className="ticket-link" aria-label={`View details of ${ticket.ticket_number}`} onClick={() => setSelected(ticket)}>{ticket.ticket_number}</button></td>
           <td className="project-cell">{ticket.project}</td>
           <td className="issue-cell" title={ticket.description}>{ticket.description}</td>
           <td>{ticket.assigned_to}</td>
@@ -310,6 +361,7 @@ function TicketTable({ tickets, onStatusChange, onDone, editableStatuses = [], c
         </tr>;
       })}</tbody>
     </table></div>
+    {selected && <TicketDetails key={selected.id} ticket={selected} onClose={() => setSelected(null)} />}</>
   );
 }
 
@@ -382,7 +434,6 @@ function Dashboard({ summary, loading, onFilter, onRangeChange, dateRange }) {
           </table></div> : <div className="no-overdue"><Check size={18} />No overdue tickets in this view.</div>}
         </Panel>
       </div>
-      <div className="sample-note">Demonstration records are stored in the local backend database. Replace them with verified company data using the import module before operational use.</div>
     </div>
   );
 }
@@ -435,6 +486,74 @@ function TicketsPage({ title, tickets, loading, search, setSearch, filter, setFi
   );
 }
 
+function ProjectPicker({ options, value, onChange }) {
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState(false);
+  const [active, setActive] = useState(-1);
+  const inputRef = useRef(null);
+  const listRef = useRef(null);
+  const search = value.trim().toLowerCase();
+  // Show every project until the user types, so a chosen project can be changed easily.
+  const matches = typed && search ? options.filter((option) => option.toLowerCase().includes(search)) : options;
+  const isNew = search && !options.some((option) => option.toLowerCase() === search);
+
+  useEffect(() => {
+    if (open && active >= 0) listRef.current?.children[active]?.scrollIntoView({ block: 'nearest' });
+  }, [open, active]);
+
+  const show = () => {
+    if (open) return;
+    setTyped(false);
+    setActive(options.indexOf(value));
+    setOpen(true);
+  };
+  const choose = (option) => {
+    onChange(option);
+    setOpen(false);
+  };
+  const onKeyDown = (event) => {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (!open) return show();
+      const step = event.key === 'ArrowDown' ? 1 : -1;
+      setActive((current) => Math.max(0, Math.min(matches.length - 1, current + step)));
+    } else if (event.key === 'Enter' && open) {
+      event.preventDefault();
+      if (matches[active]) choose(matches[active]);
+      else setOpen(false);
+    } else if (event.key === 'Escape') setOpen(false);
+  };
+
+  return (
+    <div className="form-field project-picker">
+      <label htmlFor="project-input">Project Name *</label>
+      <div className="project-picker-control">
+        <input id="project-input" ref={inputRef} required autoComplete="off" placeholder="Choose or type a project"
+          role="combobox" aria-expanded={open} aria-controls="project-list" aria-autocomplete="list"
+          aria-activedescendant={open && matches[active] ? `project-option-${active}` : undefined}
+          value={value} onClick={show} onKeyDown={onKeyDown} onBlur={() => setOpen(false)}
+          onChange={(event) => { onChange(event.target.value); setTyped(true); setActive(-1); setOpen(true); }} />
+        <button type="button" tabIndex={-1} aria-label="Show projects" onMouseDown={(event) => event.preventDefault()}
+          onClick={() => { inputRef.current.focus(); if (open) setOpen(false); else show(); }}><ChevronDown size={15} /></button>
+        {open && (
+          <div className="project-menu" onMouseDown={(event) => event.preventDefault()}>
+            <ul id="project-list" role="listbox" aria-label="Projects" ref={listRef}>
+              {matches.map((option, index) => (
+                <li key={option} id={`project-option-${index}`} role="option" aria-selected={option === value}
+                  className={index === active ? 'active' : ''} onMouseEnter={() => setActive(index)} onClick={() => choose(option)}>
+                  <span>{option}</span>{option === value && <Check size={14} />}
+                </li>
+              ))}
+            </ul>
+            {typed && isNew && <p>“{value.trim()}” will be added as a new project.</p>}
+            {!options.length && !search && <p>No projects yet. Type a name to add one.</p>}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function NewTicket({ lookups, onCreate }) {
   const navigate = useNavigate();
   const [values, setValues] = useState(() => {
@@ -479,13 +598,12 @@ function NewTicket({ lookups, onCreate }) {
       <form className="panel ticket-form" onSubmit={submit}>
         <div className="form-section-title"><Ticket size={17} /><div><b>Ticket information</b><span>Required fields are marked with an asterisk.</span></div></div>
         <div className="form-grid">
-          {fields.map(([name, label, options]) => (
+          {fields.map(([name, label, options]) => name === 'project'
+            ? <ProjectPicker key={name} options={options} value={values.project || ''} onChange={(value) => change('project', value)} />
+            : (
             <label key={name} className="form-field"><span>{label} *</span>
               {options === 'date'
                 ? <input type="date" required value={values[name] || ''} onChange={(event) => change(name, event.target.value)} />
-                : name === 'project'
-                  ? <><input required list="project-options" placeholder="Choose or type a project" value={values.project || ''} onChange={(event) => setValues({ ...values, project: event.target.value })} />
-                    <datalist id="project-options">{options.map((option) => <option key={option} value={option} />)}</datalist></>
                 : <select required value={values[name] || ''} onChange={(event) => change(name, event.target.value)}>
                   <option value="">Select {label}</option>{options.map((option) => <option key={option}>{option}</option>)}
                 </select>}
@@ -783,6 +901,7 @@ function UsersPage() {
   const [values, setValues] = useState({ displayName: '', email: '', password: '', role: 'Assigned Employee' });
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [editing, setEditing] = useState(null);
   const loadUsers = useCallback(async () => {
     const result = await api.users();
     setUsers(result);
@@ -811,6 +930,17 @@ function UsersPage() {
       setError(requestError.message);
     }
   };
+  const saveEmail = async (event) => {
+    event.preventDefault();
+    setError('');
+    try {
+      await api.setUserEmail(editing.id, editing.email);
+      setEditing(null);
+      await loadUsers();
+    } catch (requestError) {
+      setError(requestError.message);
+    }
+  };
   const setRole = async (user, role) => {
     setError('');
     try {
@@ -824,20 +954,26 @@ function UsersPage() {
     <div className="page-content form-page">
       <PageHeading icon={UsersRound} title="User Management" description="Create local accounts and assign application roles." />
       {error && <div className="global-error"><AlertCircle size={16} />{error}</div>}
-      <form className="panel ticket-form" onSubmit={createUser}>
+      <form className="panel ticket-form" autoComplete="off" onSubmit={createUser}>
         <div className="form-section-title"><UserPlus size={17} /><div><b>Add a user</b><span>Passwords must be at least 12 characters.</span></div></div>
         <div className="form-grid user-form-grid">
           <label className="form-field"><span>Full name</span><input required minLength="2" value={values.displayName} onChange={(event) => setValues({ ...values, displayName: event.target.value })} /></label>
-          <label className="form-field"><span>Email address</span><input required type="email" value={values.email} onChange={(event) => setValues({ ...values, email: event.target.value })} /></label>
+          <label className="form-field"><span>Email address</span><input required type="email" name="new-user-email" autoComplete="off" placeholder="name@company.com" value={values.email} onChange={(event) => setValues({ ...values, email: event.target.value })} /></label>
           <label className="form-field"><span>Role</span><select value={values.role} onChange={(event) => setValues({ ...values, role: event.target.value })}>{roles.map((role) => <option key={role}>{role}</option>)}</select></label>
-          <label className="form-field"><span>Initial password</span><input required type="password" minLength="12" value={values.password} onChange={(event) => setValues({ ...values, password: event.target.value })} /></label>
+          <label className="form-field"><span>Initial password</span><input required type="password" name="new-user-password" autoComplete="new-password" minLength="12" value={values.password} onChange={(event) => setValues({ ...values, password: event.target.value })} /></label>
         </div>
         <div className="form-footer"><button className="primary-button" disabled={saving}>{saving ? 'Creating…' : 'Create account'}<UserPlus size={15} /></button></div>
       </form>
       <section className="panel user-list-panel">
         <div className="panel-heading"><div><UsersRound size={16} /><h2>Application users</h2></div></div>
         <div className="table-scroll"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Access</th></tr></thead>
-          <tbody>{users.map((user) => <tr key={user.id}><td className="project-cell">{user.displayName}</td><td>{user.email}</td><td><select className="select-control role-select" value={user.role} onChange={(event) => setRole(user, event.target.value)}>{roles.map((role) => <option key={role}>{role}</option>)}</select></td><td>{user.active ? 'Active' : 'Inactive'}</td><td><button className="secondary-button user-toggle" onClick={() => setActive(user)}>{user.active ? 'Deactivate' : 'Reactivate'}</button></td></tr>)}</tbody>
+          <tbody>{users.map((user) => <tr key={user.id}><td className="project-cell">{user.displayName}</td><td>{editing?.id === user.id
+            ? <form className="email-edit" onSubmit={saveEmail}>
+              <input autoFocus required type="email" autoComplete="off" aria-label={`Email address for ${user.displayName}`} value={editing.email}
+                onChange={(event) => setEditing({ ...editing, email: event.target.value })} onKeyDown={(event) => { if (event.key === 'Escape') setEditing(null); }} />
+              <button className="primary-button">Save</button><button type="button" className="secondary-button" onClick={() => setEditing(null)}>Cancel</button>
+            </form>
+            : <span className="email-view">{user.email}<button type="button" className="secondary-button" aria-label={`Edit email of ${user.displayName}`} onClick={() => setEditing({ id: user.id, email: user.email })}>Edit</button></span>}</td><td><select className="select-control role-select" value={user.role} onChange={(event) => setRole(user, event.target.value)}>{roles.map((role) => <option key={role}>{role}</option>)}</select></td><td>{user.active ? 'Active' : 'Inactive'}</td><td><button className="secondary-button user-toggle" onClick={() => setActive(user)}>{user.active ? 'Deactivate' : 'Reactivate'}</button></td></tr>)}</tbody>
         </table></div>
       </section>
     </div>
@@ -1087,7 +1223,6 @@ export default function App() {
           <Route path="/performance" element={allowRole(authUser, ['Administrator', 'Management'], <EmployeePerformancePage summary={summary || emptySummary} />)} />
           <Route path="/departments" element={allowRole(authUser, ['Administrator', 'Management'], <DepartmentReportsPage summary={summary || emptySummary} />)} />
           <Route path="/analytics" element={allowRole(authUser, ['Administrator', 'Management', 'PC Accountable'], <InsightsPage title="Ticket Analytics" icon={Activity} summary={summary || emptySummary} />)} />
-          <Route path="/import" element={allowRole(authUser, ['Administrator'], <ComingSoon title="Historical Data Import" icon={ArrowDown} />)} />
           <Route path="/settings" element={allowRole(authUser, ['Administrator'], <ComingSoon title="Master Settings" icon={Settings} />)} />
           <Route path="/users" element={allowRole(authUser, ['Administrator'], <UsersPage />)} />
           <Route path="/audit" element={allowRole(authUser, ['Administrator'], <ComingSoon title="Audit Logs" icon={ShieldCheck} />)} />
