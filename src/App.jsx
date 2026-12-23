@@ -203,72 +203,63 @@ function MultiMetricTooltip({ active, payload, label, percentKeys = [] }) {
   );
 }
 
-function DonutPanel({ title, icon, data, total, onSelect, colorMap }) {
+function DonutChart({ data, total, onSelect, colorMap }) {
   return (
-    <Panel title={title} icon={icon}>
-      <div className="donut-layout">
-        <div className="donut-chart">
-          <ResponsiveContainer width="100%" height="100%">
-            <PieChart>
-              <Pie data={data} dataKey="count" nameKey="name" innerRadius="63%" outerRadius="91%" paddingAngle={2} stroke="none"
-                onClick={(entry) => onSelect(entry.name)}>
-                {data.map((entry, index) => <Cell key={entry.name} fill={colorMap?.[entry.name] || chartColors[index % chartColors.length]} cursor="pointer" />)}
-              </Pie>
-              <Tooltip content={<ChartTooltip />} />
-            </PieChart>
-          </ResponsiveContainer>
-          <div className="donut-total"><b>{total}</b><span>Total</span></div>
-        </div>
-        <div className="legend">
-          {data.slice(0, 5).map((entry, index) => (
-            <button key={entry.name} onClick={() => onSelect(entry.name)} className="legend-row">
-              <i style={{ background: colorMap?.[entry.name] || chartColors[index % chartColors.length] }} />
-              <span>{entry.name}</span><b>{entry.count}</b>
-            </button>
-          ))}
-          {!data.length && <span className="muted">No ticket data</span>}
-        </div>
+    <div className="donut-layout">
+      <div className="donut-chart">
+        <ResponsiveContainer width="100%" height="100%">
+          <PieChart>
+            <Pie data={data} dataKey="count" nameKey="name" innerRadius="63%" outerRadius="91%" paddingAngle={2} stroke="none"
+              onClick={(entry) => onSelect(entry.name)}>
+              {data.map((entry, index) => <Cell key={entry.name} fill={colorMap?.[entry.name] || chartColors[index % chartColors.length]} cursor="pointer" />)}
+            </Pie>
+            <Tooltip content={<ChartTooltip />} />
+          </PieChart>
+        </ResponsiveContainer>
+        <div className="donut-total"><b>{total}</b><span>Total</span></div>
       </div>
-    </Panel>
+      <div className="legend">
+        {data.map((entry, index) => (
+          <button key={entry.name} onClick={() => onSelect(entry.name)} className="legend-row">
+            <i style={{ background: colorMap?.[entry.name] || chartColors[index % chartColors.length] }} />
+            <span>{entry.name}</span><b>{entry.count}</b>
+          </button>
+        ))}
+        {!data.length && <span className="muted">No ticket data</span>}
+      </div>
+    </div>
   );
 }
 
-function BarPanel({ title, icon, data, onSelect, horizontal = false }) {
+function RankChart({ data, onSelect }) {
+  if (!data.length) return <div className="empty-chart">No ticket data for this filter.</div>;
   return (
-    <Panel title={title} icon={icon}>
-      {data.length ? (
-        <ResponsiveContainer width="100%" height={150}>
-          <BarChart data={data.slice(0, 6)} margin={{ top: 8, right: 4, left: -20, bottom: 0 }} layout={horizontal ? 'vertical' : 'horizontal'}>
-            <CartesianGrid stroke="#e8eef5" vertical={!horizontal} horizontal />
-            {horizontal
-              ? <><XAxis type="number" axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: '#64748b' }} /><YAxis dataKey="name" type="category" width={76} axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: '#18365e' }} /></>
-              : <><XAxis dataKey="name" axisLine={false} tickLine={false} interval={0} tick={{ fontSize: 10, fill: '#18365e' }} /><YAxis axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: '#64748b' }} /></>}
-            <Tooltip content={<ChartTooltip />} />
-            <Bar dataKey="count" radius={horizontal ? [0, 5, 5, 0] : [5, 5, 0, 0]} maxBarSize={34} onClick={(entry) => onSelect(entry.name)}>
-              {data.slice(0, 6).map((entry, index) => <Cell key={entry.name} fill={chartColors[index % chartColors.length]} cursor="pointer" />)}
-            </Bar>
-          </BarChart>
-        </ResponsiveContainer>
-      ) : <div className="empty-chart">No ticket data for this filter.</div>}
-    </Panel>
+    <ResponsiveContainer width="100%" height={260}>
+      <BarChart data={data.slice(0, 6)} margin={{ top: 4, right: 16, left: 0, bottom: 0 }} layout="vertical">
+        <CartesianGrid stroke="#e8eef5" horizontal={false} />
+        <XAxis type="number" allowDecimals={false} axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#64748b' }} />
+        <YAxis dataKey="name" type="category" width={130} axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#18365e' }} />
+        <Tooltip content={<ChartTooltip />} />
+        <Bar dataKey="count" radius={[0, 5, 5, 0]} maxBarSize={26} onClick={(entry) => onSelect(entry.name)}>
+          {data.slice(0, 6).map((entry, index) => <Cell key={entry.name} fill={chartColors[index % chartColors.length]} cursor="pointer" />)}
+        </Bar>
+      </BarChart>
+    </ResponsiveContainer>
   );
 }
 
-function TrendPanel({ title, data, color, icon: Icon }) {
+function TrendChart({ data, color }) {
+  if (!data.length) return <div className="empty-chart">No ticket data for this filter.</div>;
   return (
-    <Panel title={title} icon={Icon}>
-      {data.length ? (
-        <ResponsiveContainer width="100%" height={150}>
-          <LineChart data={data} margin={{ top: 12, right: 5, left: -20, bottom: 0 }}>
-            <CartesianGrid stroke="#e8eef5" vertical={false} />
-            <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: '#18365e' }} />
-            <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: '#64748b' }} />
-            <Tooltip content={<ChartTooltip />} />
-            <Line dataKey="count" type="monotone" stroke={color} strokeWidth={2.5} dot={{ r: 3, fill: color }} activeDot={{ r: 5 }} />
-          </LineChart>
-        </ResponsiveContainer>
-      ) : <div className="empty-chart">No ticket data for this filter.</div>}
-    </Panel>
+    <ResponsiveContainer width="100%" height={260}>
+      <LineChart data={data} margin={{ top: 12, right: 5, left: -20, bottom: 0 }}>
+        <CartesianGrid stroke="#e8eef5" vertical={false} />
+        <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#18365e' }} />
+        <YAxis allowDecimals={false} axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#64748b' }} />
+        <Tooltip content={<ChartTooltip />} />
+        <Line dataKey="count" type="monotone" stroke={color} strokeWidth={2.5} dot={{ r: 3, fill: color }} activeDot={{ r: 5 }} />
+      </LineChart>
+    </ResponsiveContainer>
   );
 }
 
@@ -384,11 +375,33 @@ function formatDate(value) {
   return new Date(`${value}T00:00:00`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
+function ResolutionPerformance({ summary }) {
+  return (
+    <div className="resolution-content">
+      <div className="performance-ring" style={{ '--percent': `${summary.onTimePercent}%` }}><div><b>{summary.onTimePercent}%</b><span>On-Time</span></div></div>
+      <div className="resolution-stats">
+        <div><span className="dot green-dot" />On-Time Resolved<b>{summary.onTimePercent}%</b></div>
+        <div><span className="dot red-dot" />Delayed Resolved<b>{summary.delayedPercent}%</b></div>
+        <div className="resolution-average"><Clock3 size={16} /><span>Avg. Resolution Time<b>{summary.averageResolutionDays} Days</b></span></div>
+      </div>
+    </div>
+  );
+}
+
 function Dashboard({ summary, loading, onFilter, onRangeChange, dateRange }) {
+  const [chart, setChart] = useState('Monthly Ticket Creation');
   if (loading && !summary) return <div className="loading-state">Loading dashboard…</div>;
   if (!summary) return null;
-  const urgencyColors = { Highest: '#183f7a', High: '#2865a2', Moderate: '#3f83bb', Low: '#68a9d2', 'Very Low': '#a8d1e9' };
-  const statusData = summary.statusCounts.filter((item) => item.count);
+  const urgencyColors = { Highest: '#183f7a', High: '#2865a2', Moderate: '#3f83bb', Low: '#68a9d2', 'Very Low': '#a8d1e9', 'Not specified': '#a7b3c1' };
+  const statusColors = { Open: '#5a9fcf', Assigned: '#2865a2', 'In Progress': '#183f7a', Overdue: '#c84c4c', Resolved: '#74bd9f', Closed: '#27805f', 'On Hold': '#a7b3c1' };
+  const charts = {
+    'Monthly Ticket Creation': () => <TrendChart data={summary.createdMonthly} color="#2865a2" />,
+    'Ticket Status Distribution': () => <DonutChart data={summary.statusCounts.filter((item) => item.count)} total={summary.total} colorMap={statusColors} onSelect={onFilter} />,
+    'Project-wise Ticket Distribution': () => <RankChart data={summary.projectCounts} onSelect={(value) => onFilter('', value)} />,
+    'Employee-wise Ticket Assignment': () => <RankChart data={summary.employeeCounts} onSelect={(value) => onFilter('', '', value)} />,
+    'Urgency Distribution': () => <DonutChart data={summary.urgencyCounts} total={summary.total} colorMap={urgencyColors} onSelect={(value) => onFilter('', '', '', value)} />,
+    'Resolution Performance': () => <ResolutionPerformance summary={summary} />
+  };
   return (
     <div className="page-content">
       <PageHeading icon={Grid2X2} title="Dashboard" description="Help ticket performance at a glance"
@@ -402,27 +415,12 @@ function Dashboard({ summary, loading, onFilter, onRangeChange, dateRange }) {
         <MetricCard label="Closed" value={summary.closed} note="Successfully closed" icon={Flag} color="purple" onClick={() => onFilter('Closed')} />
       </div>
 
-      <div className="chart-grid chart-grid-top">
-        <DonutPanel title="Ticket Status Distribution" icon={Grid2X2} data={statusData} total={summary.total}
-          colorMap={{ Open: '#5a9fcf', Assigned: '#2865a2', 'In Progress': '#183f7a', Overdue: '#c84c4c', Resolved: '#27805f', Closed: '#27805f', 'On Hold': '#a7b3c1' }}
-          onSelect={onFilter} />
-        <BarPanel title="Project-wise Ticket Distribution" icon={BriefcaseBusiness} data={summary.projectCounts} onSelect={(value) => onFilter('', value)} />
-        <BarPanel title="Employee-wise Ticket Assignment" icon={UsersRound} data={summary.employeeCounts} onSelect={(value) => onFilter('', '', value)} />
-      </div>
-      <div className="chart-grid chart-grid-bottom">
-        <TrendPanel title="Monthly Ticket Creation" data={summary.createdMonthly} color="#2865a2" icon={Activity} />
-        <DonutPanel title="Urgency Distribution" icon={Clock3} data={summary.urgencyCounts} total={summary.total} colorMap={urgencyColors} onSelect={(value) => onFilter('', '', '', value)} />
-        <Panel title="Resolution Performance" icon={Check}>
-          <div className="resolution-content">
-            <div className="performance-ring" style={{ '--percent': `${summary.onTimePercent}%` }}><div><b>{summary.onTimePercent}%</b><span>On-Time</span></div></div>
-            <div className="resolution-stats">
-              <div><span className="dot green-dot" />On-Time Resolved<b>{summary.onTimePercent}%</b></div>
-              <div><span className="dot red-dot" />Delayed Resolved<b>{summary.delayedPercent}%</b></div>
-              <div className="resolution-average"><Clock3 size={16} /><span>Avg. Resolution Time<b>{summary.averageResolutionDays} Days</b></span></div>
-            </div>
-          </div>
-        </Panel>
-      </div>
+      <Panel title="Data Visualization" icon={FileBarChart} className="chart-panel"
+        action={<select className="select-control" aria-label="Choose a chart" value={chart} onChange={(event) => setChart(event.target.value)}>
+          {Object.keys(charts).map((name) => <option key={name}>{name}</option>)}
+        </select>}>
+        {charts[chart]()}
+      </Panel>
       <div className="tables-grid">
         <Panel title="Recent Tickets" icon={ListChecks} action={<NavLink className="panel-link" to="/tickets">View All <ArrowRight size={14} /></NavLink>}>
           <TicketTable tickets={summary.recentTickets} compact />
