@@ -332,3 +332,59 @@ th { font-size: 11px; }td { font-size: 12px; }
   .chart-panel .legend { width: 100%; }
   .chart-panel .resolution-content { gap: 14px; }
 }
+
+.settings-page { padding-top: 24px; color: #0f1b3d; }
+.settings-title h1 { margin: 0; font-size: 26px; font-weight: 700; letter-spacing: -.5px; }
+.settings-title p,.settings-toolbar p { margin: 3px 0 0; color: #5b6780; font-size: 14px; }
+.settings-cards { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 15px; margin: 16px 0 18px; }
+.settings-card { display: flex; align-items: center; gap: 14px; min-width: 0; padding: 14px 16px; text-align: left; color: inherit; border: 1px solid #e3e8f1; border-radius: 14px; background: #fff; }
+.settings-card:hover { border-color: #b9c9ea; }
+.settings-card>span:last-child { min-width: 0; }
+.settings-card b { display: block; font-size: 22px; font-weight: 700; line-height: 1.15; }.settings-card small { color: #5b6780; font-size: 13px; }
+.settings-card-icon { display: grid; flex: 0 0 44px; height: 44px; place-items: center; border-radius: 10px; }
+.settings-card-icon.blue { color: #1d4fc4; background: #e8f0fe; }.settings-card-icon.green { color: #17693f; background: #e2f5ea; }.settings-card-icon.orange { color: #94570a; background: #fdeed8; }.settings-card-icon.purple { color: #6b3fae; background: #f0e8fd; }
+.settings-panel { overflow: hidden; border: 1px solid #e3e8f1; border-radius: 16px; background: #fff; }
+.settings-tabs { display: flex; gap: 4px; padding: 6px 12px 0; overflow-x: auto; border-bottom: 1px solid #e3e8f1; }
+.settings-tabs button { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; padding: 14px 12px 13px; color: #4a566f; border: 0; border-bottom: 3px solid transparent; background: transparent; font-size: 14px; font-weight: 500; white-space: nowrap; }
+.settings-tabs button:hover { color: #1d4fc4; }
+.settings-tabs button[aria-selected="true"] { color: #1d4fc4; border-bottom-color: #2563eb; font-weight: 650; }
+.settings-tabs button:focus-visible { outline: 2px solid #2563eb; outline-offset: -3px; }
+.settings-body { padding: 20px 22px; }
+.settings-toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.settings-toolbar>div { min-width: 0; margin-right: auto; }
+.settings-toolbar h2 { margin: 0; font-size: 18px; font-weight: 700; }
+.settings-toolbar input { flex: 0 1 230px; min-width: 120px; height: 42px; padding: 0 14px; color: #0f1b3d; border: 1px solid #cfd7e5; border-radius: 9px; background: #fff; font-size: 14px; }
+.settings-toolbar input:focus { border-color: #2563eb; outline: 0; box-shadow: 0 0 0 3px #2563eb22; }
+.setting-primary { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; gap: 6px; height: 42px; padding: 0 18px; color: #fff; border: 0; border-radius: 9px; background: #2563eb; font-size: 14px; font-weight: 650; }
+.setting-primary:hover { background: #1d4fc4; }.setting-primary:disabled { opacity: .65; }
+.settings-error { margin: 0 0 12px; }
+.settings-table { overflow-x: auto; }
+.settings-table th { padding: 9px 12px; color: #4a566f; border-bottom: 1px solid #e3e8f1; background: transparent; font-size: 12px; font-weight: 650; letter-spacing: .5px; text-transform: uppercase; }
+.settings-table td { height: 49px; padding: 6px 12px; color: #4a566f; font-size: 14px; }
+.setting-name { display: flex; align-items: center; gap: 12px; color: #0f1b3d; }.setting-name b { font-weight: 650; white-space: normal; }
+.setting-name i { display: grid; flex: 0 0 34px; height: 34px; place-items: center; color: #1d4fc4; border-radius: 8px; background: #e8f0fe; font-style: normal; font-weight: 650; }
+.setting-value { min-width: 170px; white-space: normal; }.setting-value em { color: #6b768c; font-style: normal; }
+.setting-status { display: inline-block; padding: 3px 12px; color: #55617a; border-radius: 12px; background: #edf0f5; font-size: 12px; font-weight: 650; }.setting-status.on { color: #17693f; background: #dcf3e6; }
+.setting-switch { position: relative; display: block; width: 44px; height: 24px; padding: 0; border: 0; border-radius: 12px; background: #8d99ae; transition: background .15s; }
+.setting-switch i { position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.setting-switch[aria-checked="true"] { background: #2563eb; }.setting-switch[aria-checked="true"] i { transform: translateX(20px); }
+.setting-switch:focus-visible,.setting-icon-button:focus-visible,.setting-primary:focus-visible,.settings-card:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+.setting-switch:disabled { opacity: .6; }
+.setting-always { color: #6b768c; font-size: 13px; }
+.setting-actions { display: flex; gap: 4px; }
+.setting-icon-button { display: grid; width: 32px; height: 32px; place-items: center; padding: 0; color: #4a566f; border: 0; border-radius: 7px; background: transparent; }.setting-icon-button:hover { color: #1d4fc4; background: #e8f0fe; }
+.settings-empty { display: grid; gap: 5px; padding: 48px 12px; text-align: center; color: #5b6780; font-size: 14px; }.settings-empty b { color: #0f1b3d; }
+.setting-dialog { width: min(440px, calc(100vw - 24px)); max-height: calc(100vh - 32px); margin: auto; padding: 0; overflow-y: auto; color: #0f1b3d; border: 0; border-radius: 14px; background: #fff; box-shadow: 0 16px 44px #102d5240; }
+.setting-dialog::backdrop { background: #061a2d80; }
+.setting-dialog form { display: grid; gap: 14px; padding: 18px 20px 20px; }
+.setting-dialog header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }.setting-dialog h2 { margin: 0; font-size: 18px; font-weight: 700; overflow-wrap: anywhere; }
+.setting-dialog footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }.setting-dialog footer .secondary-button { min-height: 42px; border-radius: 9px; font-size: 14px; }
+.setting-dialog .form-error { margin: 0; }
+.setting-hint { margin: 0; color: #5b6780; font-size: 13px; line-height: 1.5; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (max-width: 900px) {
+  .settings-cards { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+  .settings-toolbar { flex-wrap: wrap; }.settings-toolbar>div { flex: 1 0 100%; }.settings-toolbar input { flex: 1; }
+  .settings-body { padding: 16px 12px; }
+}
+@media (max-width: 600px) { .settings-card { gap: 10px; padding: 11px; }.settings-card-icon { flex-basis: 38px; height: 38px; } }

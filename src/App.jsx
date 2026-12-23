@@ -12,6 +12,7 @@ import {
   ResponsiveContainer, Tooltip, XAxis, YAxis
 } from 'recharts';
 import { api } from './api.js';
+import { MasterSettings } from './MasterSettings.jsx';
 
 const links = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
@@ -288,7 +289,8 @@ function TicketDetails({ ticket, onClose }) {
     ['Raised By', ticket.raised_by], ['Assigned To', ticket.assigned_to], ['PC Accountable', ticket.accountable],
     ['Department', ticket.department], ['Source', ticket.source], ['Urgency', ticket.urgency],
     ['Date of Issue', formatDate(ticket.issue_date)], ['Planned Resolution', formatDate(ticket.planned_date)],
-    ['Actual Resolution', formatDate(ticket.actual_date)], ['Delay', delay]
+    ['Actual Resolution', formatDate(ticket.actual_date)], ['Delay', delay],
+    ...(ticket.category ? [['Category', ticket.category]] : [])
   ];
   return (
     <dialog ref={dialogRef} className="ticket-dialog" aria-labelledby="ticket-dialog-title" onClose={onClose}
@@ -361,11 +363,8 @@ function indiaDate(daysAgo = 0) {
   return new Date(Date.now() + 5.5 * 3600000 - daysAgo * 86400000).toISOString().slice(0, 10);
 }
 
-// Days allowed for each urgency, as used in the original help ticket sheet.
-const resolutionDays = { Highest: 3, High: 7, Moderate: 10, Low: 15, 'Very Low': 20 };
-
-function plannedDate(issueDate, urgency) {
-  const days = resolutionDays[urgency];
+// Days allowed for each urgency come from Priority & SLA in Master Settings.
+function plannedDate(issueDate, days) {
   if (!issueDate || !days) return '';
   return new Date(Date.parse(issueDate) + days * 86400000).toISOString().slice(0, 10);
 }
@@ -436,7 +435,7 @@ function Dashboard({ summary, loading, onFilter, onRangeChange, dateRange }) {
   );
 }
 
-function TicketsPage({ title, tickets, loading, search, setSearch, filter, setFilter, onStatusChange, onDone, user }) {
+function TicketsPage({ title, tickets, loading, search, setSearch, filter, setFilter, onStatusChange, onDone, user, lookups }) {
   const [searchParams] = useSearchParams();
   useEffect(() => {
     const status = searchParams.get('status');
@@ -452,7 +451,7 @@ function TicketsPage({ title, tickets, loading, search, setSearch, filter, setFi
     return true;
   });
   const exportCsv = () => {
-    const columns = ['ticket_number', 'project', 'source', 'issue_date', 'raised_by', 'accountable', 'description', 'assigned_to', 'planned_date', 'actual_date', 'status', 'urgency', 'department'];
+    const columns = ['ticket_number', 'project', 'source', 'issue_date', 'raised_by', 'accountable', 'description', 'assigned_to', 'planned_date', 'actual_date', 'status', 'urgency', 'department', 'category'];
     const csv = [columns.join(','), ...filtered.map((ticket) => columns.map((key) => `"${String(ticket[key] ?? '').replaceAll('"', '""')}"`).join(','))].join('\n');
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const link = document.createElement('a');
@@ -474,11 +473,11 @@ function TicketsPage({ title, tickets, loading, search, setSearch, filter, setFi
             <option value="">All statuses</option><option>Open</option><option>Assigned</option><option>In Progress</option><option>On Hold</option><option>Resolved</option><option>Closed</option><option value="Overdue">Overdue</option>
           </select>
           <select className="select-control" value={filter.urgency || ''} onChange={(event) => setFilter((old) => ({ ...old, urgency: event.target.value }))}>
-            <option value="">All urgency</option>{['Highest', 'High', 'Moderate', 'Low', 'Very Low'].map((urgency) => <option key={urgency}>{urgency}</option>)}
+            <option value="">All urgency</option>{[...new Set([...lookups.urgencies, ...tickets.map((ticket) => ticket.urgency)])].map((urgency) => <option key={urgency}>{urgency}</option>)}
           </select>
           <button className="secondary-button" onClick={exportCsv}><ArrowDown size={15} /> Export CSV</button>
         </div>
-        {loading ? <div className="loading-state">Loading tickets…</div> : <TicketTable tickets={filtered} onStatusChange={onStatusChange} onDone={onDone} editableStatuses={roleStatusOptions[user.role] || []} />}
+        {loading ? <div className="loading-state">Loading tickets…</div> : <TicketTable tickets={filtered} onStatusChange={onStatusChange} onDone={onDone} editableStatuses={(roleStatusOptions[user.role] || []).filter((status) => lookups.statuses.includes(status))} />}
       </section>
     </div>
   );
@@ -556,11 +555,16 @@ function NewTicket({ lookups, onCreate }) {
   const navigate = useNavigate();
   const [values, setValues] = useState(() => {
     const issueDate = indiaDate();
-    return { source: 'Email', urgency: 'Moderate', department: 'Project', issue_date: issueDate, planned_date: plannedDate(issueDate, 'Moderate') };
+    const usual = (options, name) => (options.includes(name) ? name : '');
+    const urgency = usual(lookups.urgencies, 'Moderate');
+    return {
+      source: 'Email', urgency, department: usual(lookups.departments, 'Project'),
+      issue_date: issueDate, planned_date: plannedDate(issueDate, lookups.priorityDays[urgency])
+    };
   });
   const change = (name, value) => setValues((current) => {
     const next = { ...current, [name]: value };
-    if (name === 'urgency' || name === 'issue_date') next.planned_date = plannedDate(next.issue_date, next.urgency);
+    if (name === 'urgency' || name === 'issue_date') next.planned_date = plannedDate(next.issue_date, lookups.priorityDays[next.urgency]);
     return next;
   });
   const [error, setError] = useState('');
@@ -574,7 +578,8 @@ function NewTicket({ lookups, onCreate }) {
     ['department', 'Department', lookups.departments],
     ['urgency', 'Urgency', lookups.urgencies],
     ['assigned_to', 'Problem Assigned To', lookups.employees],
-    ['planned_date', 'Planned Resolution Date', 'date']
+    ['planned_date', 'Planned Resolution Date', 'date'],
+    ...(lookups.categories.length ? [['category', 'Category', lookups.categories]] : [])
   ];
   const submit = async (event) => {
     event.preventDefault();
@@ -599,10 +604,10 @@ function NewTicket({ lookups, onCreate }) {
           {fields.map(([name, label, options]) => name === 'project'
             ? <ProjectPicker key={name} options={options} value={values.project || ''} onChange={(value) => change('project', value)} />
             : (
-            <label key={name} className="form-field"><span>{label} *</span>
+            <label key={name} className="form-field"><span>{label}{name === 'category' ? '' : ' *'}</span>
               {options === 'date'
                 ? <input type="date" required value={values[name] || ''} onChange={(event) => change(name, event.target.value)} />
-                : <select required value={values[name] || ''} onChange={(event) => change(name, event.target.value)}>
+                : <select required={name !== 'category'} value={values[name] || ''} onChange={(event) => change(name, event.target.value)}>
                   <option value="">Select {label}</option>{options.map((option) => <option key={option}>{option}</option>)}
                 </select>}
             </label>
@@ -998,7 +1003,7 @@ export default function App() {
   const [demoAccounts, setDemoAccounts] = useState([]);
   const [summary, setSummary] = useState(null);
   const [tickets, setTickets] = useState([]);
-  const [lookups, setLookups] = useState({ projects: [], employees: [], departments: [], sources: [], urgencies: [] });
+  const [lookups, setLookups] = useState(emptyLookups);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
@@ -1052,7 +1057,7 @@ export default function App() {
       if (load !== latestLoad.current) return;
       setSummary(dashboard);
       setTickets(ticketRows);
-      setLookups(lookupData);
+      setLookups({ ...emptyLookups, ...lookupData });
     } catch (requestError) {
       if (load !== latestLoad.current) return;
       if (requestError.status === 401) {
@@ -1144,6 +1149,7 @@ export default function App() {
       setError(requestError.message);
     }
   };
+  const refreshLookups = async () => { setLookups({ ...emptyLookups, ...await api.lookups() }); };
   const handleCreate = async () => { await loadData(); };
   const openNotification = async (item) => {
     try {
@@ -1214,14 +1220,14 @@ export default function App() {
         {error && <div className="global-error"><AlertCircle size={17} /><span>{error}</span><button onClick={() => setError('')} aria-label="Dismiss error"><X size={16} /></button></div>}
         <Routes>
           <Route path="/" element={<Dashboard summary={summary} loading={loading} onFilter={chooseFilter} onRangeChange={changeDateRange} dateRange={dateRange} />} />
-          <Route path="/tickets" element={<TicketsPage title="Help Ticket Management" onDone={mayMarkDone ? markDone : null} tickets={tickets} loading={loading} search={globalSearch} setSearch={setSearch} filter={ticketFilter} setFilter={setTicketFilter} onStatusChange={mayUpdateStatus ? updateStatus : null} user={authUser} />} />
-          <Route path="/new-ticket" element={allowRole(authUser, ['Administrator', 'PC Accountable', 'Ticket Creator'], <NewTicket lookups={lookups} onCreate={handleCreate} />)} />
-          <Route path="/assigned" element={allowRole(authUser, ['Administrator', 'Assigned Employee'], <TicketsPage title="My Assigned Tickets" onDone={mayMarkDone ? markDone : null} tickets={tickets} loading={loading} search={globalSearch} setSearch={setSearch} filter={ticketFilter} setFilter={setTicketFilter} onStatusChange={mayUpdateStatus ? updateStatus : null} user={authUser} />)} />
+          <Route path="/tickets" element={<TicketsPage title="Help Ticket Management" onDone={mayMarkDone ? markDone : null} tickets={tickets} loading={loading} search={globalSearch} setSearch={setSearch} filter={ticketFilter} setFilter={setTicketFilter} onStatusChange={mayUpdateStatus ? updateStatus : null} user={authUser} lookups={lookups} />} />
+          <Route path="/new-ticket" element={allowRole(authUser, ['Administrator', 'PC Accountable', 'Ticket Creator'], lookups.urgencies.length ? <NewTicket lookups={lookups} onCreate={handleCreate} /> : <div className="loading-state">Loading form…</div>)} />
+          <Route path="/assigned" element={allowRole(authUser, ['Administrator', 'Assigned Employee'], <TicketsPage title="My Assigned Tickets" onDone={mayMarkDone ? markDone : null} tickets={tickets} loading={loading} search={globalSearch} setSearch={setSearch} filter={ticketFilter} setFilter={setTicketFilter} onStatusChange={mayUpdateStatus ? updateStatus : null} user={authUser} lookups={lookups} />)} />
           <Route path="/projects" element={allowRole(authUser, ['Administrator', 'Management', 'PC Accountable'], <InsightsPage title="Project-wise Tickets" icon={BriefcaseBusiness} summary={summary || emptySummary} />)} />
           <Route path="/performance" element={allowRole(authUser, ['Administrator', 'Management'], <EmployeePerformancePage summary={summary || emptySummary} />)} />
           <Route path="/departments" element={allowRole(authUser, ['Administrator', 'Management'], <DepartmentReportsPage summary={summary || emptySummary} />)} />
           <Route path="/analytics" element={allowRole(authUser, ['Administrator', 'Management', 'PC Accountable'], <InsightsPage title="Ticket Analytics" icon={Activity} summary={summary || emptySummary} />)} />
-          <Route path="/settings" element={allowRole(authUser, ['Administrator'], <ComingSoon title="Master Settings" icon={Settings} />)} />
+          <Route path="/settings" element={allowRole(authUser, ['Administrator'], <MasterSettings onChanged={refreshLookups} />)} />
           <Route path="/users" element={allowRole(authUser, ['Administrator'], <UsersPage />)} />
           <Route path="/audit" element={allowRole(authUser, ['Administrator'], <ComingSoon title="Audit Logs" icon={ShieldCheck} />)} />
           <Route path="*" element={<AccessDenied />} />
@@ -1232,6 +1238,7 @@ export default function App() {
   );
 }
 
+const emptyLookups = { projects: [], employees: [], departments: [], sources: [], urgencies: [], categories: [], statuses: [], priorityDays: {} };
 const emptySummary = {
   projectMetrics: [], employeeMetrics: [], departmentMetrics: []
 };
