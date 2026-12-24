@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, Route, Routes, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Activity, AlertCircle, ArrowDown, ArrowRight, Bell, BriefcaseBusiness, CalendarDays,
-  Check, ChevronDown, CirclePlus, Clock3, FileBarChart, Flag, Grid2X2,
+  Check, CirclePlus, Clock3, FileBarChart, Flag, Grid2X2,
   LayoutDashboard, ListChecks, LockKeyhole, LogOut, Menu, PanelLeftClose,
   PanelLeftOpen, Search, Settings,
   ShieldCheck, Ticket, UserPlus, UsersRound, X
@@ -13,6 +13,7 @@ import {
 } from 'recharts';
 import { api } from './api.js';
 import { MasterSettings } from './MasterSettings.jsx';
+import { SearchSelect } from './SearchSelect.jsx';
 
 const links = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
@@ -249,11 +250,12 @@ function RankChart({ data, onSelect }) {
   );
 }
 
-function TrendChart({ data, color }) {
+function TrendChart({ data, color, onSelect }) {
   if (!data.length) return <div className="empty-chart">No ticket data for this filter.</div>;
   return (
     <ResponsiveContainer width="100%" height={260}>
-      <LineChart data={data} margin={{ top: 12, right: 5, left: -20, bottom: 0 }}>
+      <LineChart data={data} margin={{ top: 12, right: 5, left: -20, bottom: 0 }} style={{ cursor: 'pointer' }}
+        onClick={(state) => { const month = data[Number(state?.activeTooltipIndex ?? -1)]; if (month) onSelect(month); }}>
         <CartesianGrid stroke="#e8eef5" vertical={false} />
         <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#18365e' }} />
         <YAxis allowDecimals={false} axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#64748b' }} />
@@ -289,7 +291,7 @@ function TicketDetails({ ticket, onClose }) {
     ['Raised By', ticket.raised_by], ['Assigned To', ticket.assigned_to], ['PC Accountable', ticket.accountable],
     ['Department', ticket.department], ['Source', ticket.source], ['Urgency', ticket.urgency],
     ['Date of Issue', formatDate(ticket.issue_date)], ['Planned Resolution', formatDate(ticket.planned_date)],
-    ['Actual Resolution', formatDate(ticket.actual_date)], ['Delay', delay],
+    ['Resolved On', formatResolved(ticket)], ['Delay', delay],
     ...(ticket.category ? [['Category', ticket.category]] : [])
   ];
   return (
@@ -319,6 +321,27 @@ function TicketDetails({ ticket, onClose }) {
   );
 }
 
+// Date and time in India; older imported tickets only have a date.
+function formatResolved(ticket) {
+  if (!ticket.resolved_at) return formatDate(ticket.actual_date);
+  return new Date(ticket.resolved_at).toLocaleString('en-IN', {
+    timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit'
+  });
+}
+
+// Resolved and closed tickets are complete; everything else still has to be done.
+function CompletionCell({ ticket, onDone }) {
+  if (['Resolved', 'Closed'].includes(ticket.status)) {
+    return <div className="completion"><b className="completion-done"><Check size={14} /> Complete</b><time>{formatResolved(ticket)}</time></div>;
+  }
+  if (['Draft', 'Cancelled'].includes(ticket.status)) return '—';
+  return (
+    <div className="completion"><b className="completion-pending"><Clock3 size={14} /> Not complete</b>
+      {onDone && <button type="button" className="secondary-button" onClick={() => onDone(ticket)} aria-label={`Mark ${ticket.ticket_number} as complete`}>Mark complete</button>}
+    </div>
+  );
+}
+
 function TicketTable({ tickets, onStatusChange, onDone, editableStatuses = [], compact = false }) {
   const [selected, setSelected] = useState(null);
   if (!tickets.length) return <div className="empty-state"><Ticket size={24} /><b>No tickets found</b><span>Try changing the filters or create a new ticket.</span></div>;
@@ -329,12 +352,12 @@ function TicketTable({ tickets, onStatusChange, onDone, editableStatuses = [], c
         {!compact && <th>Planned Resolution</th>}
         <th>Status</th>{!compact && <th>Urgency</th>}
         {!compact && <th>Delay</th>}
-        {onDone && <th>Complete</th>}
+        {!compact && <th>Completion</th>}
       </tr></thead>
       <tbody>{tickets.map((ticket) => {
         const nextStatuses = editableStatuses.filter((status) => allowedStatusTransitions[ticket.status]?.includes(status));
         // The whole row opens the ticket, except the status list and Done button inside it.
-        return <tr key={ticket.id} className="ticket-row" onClick={(event) => { if (!event.target.closest('select, button')) setSelected(ticket); }}>
+        return <tr key={ticket.id} className="ticket-row" onClick={(event) => { if (!event.target.closest('.search-select, button')) setSelected(ticket); }}>
           <td><button type="button" className="ticket-link" aria-label={`View details of ${ticket.ticket_number}`} onClick={() => setSelected(ticket)}>{ticket.ticket_number}</button></td>
           <td className="project-cell">{ticket.project}</td>
           <td className="issue-cell" title={ticket.description}>{ticket.description}</td>
@@ -342,15 +365,13 @@ function TicketTable({ tickets, onStatusChange, onDone, editableStatuses = [], c
           {!compact && <td>{formatDate(ticket.planned_date)}</td>}
           <td>
             {onStatusChange && nextStatuses.length > 0
-              ? <select aria-label={`Update status for ${ticket.ticket_number}`} value={ticket.status} onChange={(event) => onStatusChange(ticket, event.target.value)}>
-                {[ticket.status, ...nextStatuses].map((status) => <option key={status}>{status}</option>)}
-              </select>
+              ? <SearchSelect className="status-select" label={`Status of ${ticket.ticket_number}`} value={ticket.status}
+                options={[ticket.status, ...nextStatuses]} onChange={(status) => onStatusChange(ticket, status)} />
               : <StatusBadge status={ticket.status} />}
           </td>
           {!compact && <td><span className={`urgency urgency-${ticket.urgency.toLowerCase().replace(' ', '-')}`}>{ticket.urgency}</span></td>}
           {!compact && <td>{ticket.overdue_days > 0 ? <span className="delay-value">{ticket.overdue_days}d overdue</span> : ticket.delay_days > 0 ? `${ticket.delay_days}d late` : '—'}</td>}
-          {onDone && <td>{['Draft', 'Resolved', 'Closed', 'Cancelled'].includes(ticket.status) ? '—'
-            : <button className="secondary-button" onClick={() => onDone(ticket)} aria-label={`Mark ${ticket.ticket_number} as done`}><Check size={14} /> Done</button>}</td>}
+          {!compact && <td><CompletionCell ticket={ticket} onDone={onDone} /></td>}
         </tr>;
       })}</tbody>
     </table></div>
@@ -374,16 +395,32 @@ function formatDate(value) {
   return new Date(`${value}T00:00:00`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
-function ResolutionPerformance({ summary }) {
+function ResolutionPerformance({ summary, onFilter }) {
+  const show = (kind) => () => onFilter({ view: { kind, label: { onTime: 'Finished on time', late: 'Finished late', finished: 'Finished tickets' }[kind] } });
   return (
     <div className="resolution-content">
-      <div className="performance-ring" style={{ '--percent': `${summary.onTimePercent}%` }}><div><b>{summary.onTimePercent}%</b><span>On-Time</span></div></div>
+      <button type="button" className="performance-ring" aria-label={`${summary.onTimePercent}% on time, show these tickets`} style={{ '--percent': `${summary.onTimePercent}%` }} onClick={show('onTime')}><div><b>{summary.onTimePercent}%</b><span>On-Time</span></div></button>
       <div className="resolution-stats">
-        <div><span className="dot green-dot" />On-Time Resolved<b>{summary.onTimePercent}%</b></div>
-        <div><span className="dot red-dot" />Delayed Resolved<b>{summary.delayedPercent}%</b></div>
-        <div className="resolution-average"><Clock3 size={16} /><span>Avg. Resolution Time<b>{summary.averageResolutionDays} Days</b></span></div>
+        <button type="button" className="resolution-row" onClick={show('onTime')}><span className="dot green-dot" />On-Time Resolved<b>{summary.onTimePercent}%</b></button>
+        <button type="button" className="resolution-row" onClick={show('late')}><span className="dot red-dot" />Delayed Resolved<b>{summary.delayedPercent}%</b></button>
+        <button type="button" className="resolution-average" onClick={show('finished')}><Clock3 size={16} /><span>Avg. Resolution Time<b>{summary.averageResolutionDays} Days</b></span></button>
       </div>
     </div>
+  );
+}
+
+function OverdueTable({ tickets }) {
+  const [selected, setSelected] = useState(null);
+  return (
+    <><div className="table-scroll"><table className="compact-table">
+      <thead><tr><th>Ticket No.</th><th>Project</th><th>Assigned To</th><th>Days Overdue</th><th>Urgency</th></tr></thead>
+      <tbody>{tickets.map((ticket) => <tr key={ticket.id} className="ticket-row" onClick={() => setSelected(ticket)}>
+        <td><button type="button" className="ticket-link" aria-label={`View details of ${ticket.ticket_number}`}>{ticket.ticket_number}</button></td>
+        <td>{ticket.project}</td><td>{ticket.assigned_to}</td><td className="delay-value">{ticket.overdue_days}</td>
+        <td><span className={`urgency urgency-${ticket.urgency.toLowerCase().replace(' ', '-')}`}>{ticket.urgency}</span></td>
+      </tr>)}</tbody>
+    </table></div>
+    {selected && <TicketDetails key={selected.id} ticket={selected} onClose={() => setSelected(null)} />}</>
   );
 }
 
@@ -394,48 +431,56 @@ function Dashboard({ summary, loading, onFilter, onRangeChange, dateRange }) {
   const urgencyColors = { Highest: '#183f7a', High: '#2865a2', Moderate: '#3f83bb', Low: '#68a9d2', 'Very Low': '#a8d1e9', 'Not specified': '#a7b3c1' };
   const statusColors = { Open: '#5a9fcf', Assigned: '#2865a2', 'In Progress': '#183f7a', Overdue: '#c84c4c', Resolved: '#74bd9f', Closed: '#27805f', 'On Hold': '#a7b3c1' };
   const charts = {
-    'Monthly Ticket Creation': () => <TrendChart data={summary.createdMonthly} color="#2865a2" />,
-    'Ticket Status Distribution': () => <DonutChart data={summary.statusCounts.filter((item) => item.count)} total={summary.total} colorMap={statusColors} onSelect={onFilter} />,
-    'Project-wise Ticket Distribution': () => <RankChart data={summary.projectCounts} onSelect={(value) => onFilter('', value)} />,
-    'Employee-wise Ticket Assignment': () => <RankChart data={summary.employeeCounts} onSelect={(value) => onFilter('', '', value)} />,
-    'Urgency Distribution': () => <DonutChart data={summary.urgencyCounts} total={summary.total} colorMap={urgencyColors} onSelect={(value) => onFilter('', '', '', value)} />,
-    'Resolution Performance': () => <ResolutionPerformance summary={summary} />
+    'Monthly Ticket Creation': () => <TrendChart data={summary.createdMonthly} color="#2865a2" onSelect={({ month, name }) => month && onFilter({ view: { kind: 'month', value: month, label: `Raised in ${name} ${month.slice(0, 4)}` } })} />,
+    'Ticket Status Distribution': () => <DonutChart data={summary.statusCounts.filter((item) => item.count)} total={summary.total} colorMap={statusColors}
+      onSelect={(value) => onFilter(value === 'Overdue' ? { status: value } : { view: { kind: 'status', value, label: `${value}, not overdue` } })} />,
+    'Project-wise Ticket Distribution': () => <RankChart data={summary.projectCounts} onSelect={(project) => onFilter({ project })} />,
+    'Employee-wise Ticket Assignment': () => <RankChart data={summary.employeeCounts} onSelect={(employee) => onFilter({ employee })} />,
+    'Urgency Distribution': () => <DonutChart data={summary.urgencyCounts} total={summary.total} colorMap={urgencyColors} onSelect={(urgency) => onFilter({ urgency })} />,
+    'Resolution Performance': () => <ResolutionPerformance summary={summary} onFilter={onFilter} />
   };
   return (
     <div className="page-content">
       <PageHeading icon={Grid2X2} title="Dashboard" description="Help ticket performance at a glance"
-        action={<select className="select-control" aria-label="Date range" value={dateRange} onChange={(event) => onRangeChange(event.target.value)}><option value="all">All available data</option><option value="30">Last 30 days</option><option value="180">Last 6 months</option></select>} />
+        action={<SearchSelect label="Date range" value={dateRange} onChange={onRangeChange}
+          options={[{ value: 'all', label: 'All available data' }, { value: '30', label: 'Last 30 days' }, { value: '180', label: 'Last 6 months' }]} />} />
       <div className="metric-grid">
-        <MetricCard label="Total Tickets" value={summary.total} note="All registered tickets" icon={Ticket} color="navy" onClick={() => onFilter('')} />
-        <MetricCard label="Open Tickets" value={summary.open} note="Awaiting action" icon={Clock3} color="blue" onClick={() => onFilter('Open')} />
-        <MetricCard label="In Progress" value={summary.inProgress} note="Currently being handled" icon={Activity} color="orange" onClick={() => onFilter('In Progress')} />
-        <MetricCard label="Overdue Tickets" value={summary.overdue} note="Past planned date" icon={AlertCircle} color="red" onClick={() => onFilter('Overdue')} />
-        <MetricCard label="Resolved" value={summary.resolved} note="Awaiting or completed closure" icon={Check} color="green" onClick={() => onFilter('Resolved')} />
-        <MetricCard label="Closed" value={summary.closed} note="Successfully closed" icon={Flag} color="purple" onClick={() => onFilter('Closed')} />
+        <MetricCard label="Total Tickets" value={summary.total} note="All registered tickets" icon={Ticket} color="navy" onClick={() => onFilter({})} />
+        <MetricCard label="Open Tickets" value={summary.open} note="Awaiting action" icon={Clock3} color="blue" onClick={() => onFilter({ view: { kind: 'open', label: 'Open, Assigned and Reopened' } })} />
+        <MetricCard label="In Progress" value={summary.inProgress} note="Currently being handled" icon={Activity} color="orange" onClick={() => onFilter({ status: 'In Progress' })} />
+        <MetricCard label="Overdue Tickets" value={summary.overdue} note="Past planned date" icon={AlertCircle} color="red" onClick={() => onFilter({ status: 'Overdue' })} />
+        <MetricCard label="Resolved" value={summary.resolved} note="Awaiting or completed closure" icon={Check} color="green" onClick={() => onFilter({ status: 'Resolved' })} />
+        <MetricCard label="Closed" value={summary.closed} note="Successfully closed" icon={Flag} color="purple" onClick={() => onFilter({ status: 'Closed' })} />
       </div>
 
       <Panel title="Data Visualization" icon={FileBarChart} className="chart-panel"
-        action={<select className="select-control" aria-label="Choose a chart" value={chart} onChange={(event) => setChart(event.target.value)}>
-          {Object.keys(charts).map((name) => <option key={name}>{name}</option>)}
-        </select>}>
+        action={<SearchSelect className="chart-select" label="Chart" value={chart} options={Object.keys(charts)} onChange={setChart} />}>
         {charts[chart]()}
       </Panel>
       <div className="tables-grid">
-        <Panel title="Recent Tickets" icon={ListChecks} action={<NavLink className="panel-link" to="/tickets">View All <ArrowRight size={14} /></NavLink>}>
+        <Panel title="Recent Tickets" icon={ListChecks} action={<button type="button" className="panel-link" onClick={() => onFilter({})}>View All <ArrowRight size={14} /></button>}>
           <TicketTable tickets={summary.recentTickets} compact />
         </Panel>
-        <Panel title="Overdue Tickets" icon={AlertCircle} action={<NavLink className="panel-link" to="/tickets?status=Overdue">View All <ArrowRight size={14} /></NavLink>}>
-          {summary.overdueTickets.length ? <div className="table-scroll"><table className="compact-table">
-            <thead><tr><th>Ticket No.</th><th>Project</th><th>Assigned To</th><th>Days Overdue</th><th>Urgency</th></tr></thead>
-            <tbody>{summary.overdueTickets.map((ticket) => <tr key={ticket.id}><td className="ticket-number">{ticket.ticket_number}</td><td>{ticket.project}</td><td>{ticket.assigned_to}</td><td className="delay-value">{ticket.overdue_days}</td><td><span className={`urgency urgency-${ticket.urgency.toLowerCase()}`}>{ticket.urgency}</span></td></tr>)}</tbody>
-          </table></div> : <div className="no-overdue"><Check size={18} />No overdue tickets in this view.</div>}
+        <Panel title="Overdue Tickets" icon={AlertCircle} action={<button type="button" className="panel-link" onClick={() => onFilter({ status: 'Overdue' })}>View All <ArrowRight size={14} /></button>}>
+          {summary.overdueTickets.length ? <OverdueTable tickets={summary.overdueTickets} /> : <div className="no-overdue"><Check size={18} />No overdue tickets in this view.</div>}
         </Panel>
       </div>
     </div>
   );
 }
 
-function TicketsPage({ title, tickets, loading, search, setSearch, filter, setFilter, onStatusChange, onDone, user, lookups }) {
+const finishedOnTime = (ticket) => ticket.actual_date <= ticket.planned_date;
+// Ticket groups behind the dashboard numbers that the status and urgency lists cannot describe.
+const ticketViews = {
+  open: (ticket) => ['Open', 'Assigned', 'Reopened'].includes(ticket.status),
+  status: (ticket, status) => ticket.status === status && !ticket.overdue_days,
+  month: (ticket, month) => ticket.issue_date.startsWith(month),
+  onTime: (ticket) => Boolean(ticket.actual_date) && finishedOnTime(ticket),
+  late: (ticket) => Boolean(ticket.actual_date) && !finishedOnTime(ticket),
+  finished: (ticket) => Boolean(ticket.actual_date)
+};
+
+function TicketsPage({ title, tickets, loading, search, setSearch, filter, setFilter, onStatusChange, onDone, user, lookups, dateRange, onRangeChange }) {
   const [searchParams] = useSearchParams();
   useEffect(() => {
     const status = searchParams.get('status');
@@ -446,10 +491,17 @@ function TicketsPage({ title, tickets, loading, search, setSearch, filter, setFi
     if (filter.project && ticket.project !== filter.project) return false;
     if (filter.employee && ticket.assigned_to !== filter.employee) return false;
     if (filter.urgency && ticket.urgency !== filter.urgency) return false;
+    if (filter.view && !ticketViews[filter.view.kind](ticket, filter.view.value)) return false;
     if (filter.status === 'Overdue' && !ticket.overdue_days) return false;
     if (filter.status && filter.status !== 'Overdue' && ticket.status !== filter.status) return false;
     return true;
   });
+  const chips = [
+    filter.view && ['view', filter.view.label], filter.project && ['project', `Project: ${filter.project}`],
+    filter.employee && ['employee', `Assigned to: ${filter.employee}`],
+    dateRange !== 'all' && ['dateRange', dateRange === '30' ? 'Last 30 days' : 'Last 6 months']
+  ].filter(Boolean);
+  const clearChip = (key) => (key === 'dateRange' ? onRangeChange('all') : setFilter((old) => ({ ...old, [key]: undefined })));
   const exportCsv = () => {
     const columns = ['ticket_number', 'project', 'source', 'issue_date', 'raised_by', 'accountable', 'description', 'assigned_to', 'planned_date', 'actual_date', 'status', 'urgency', 'department', 'category'];
     const csv = [columns.join(','), ...filtered.map((ticket) => columns.map((key) => `"${String(ticket[key] ?? '').replaceAll('"', '""')}"`).join(','))].join('\n');
@@ -464,89 +516,19 @@ function TicketsPage({ title, tickets, loading, search, setSearch, filter, setFi
     <div className="page-content">
       <PageHeading icon={Ticket} title={title} description={`${filtered.length} ticket${filtered.length === 1 ? '' : 's'} in this view`}
         action={['Administrator', 'PC Accountable', 'Ticket Creator'].includes(user.role) &&
-          <NavLink to="/new-ticket" className="primary-button"><CirclePlus size={16} /> Raise New Ticket</NavLink>} />
-      {filter.project && <div className="filter-chip">Project: {filter.project}<button onClick={() => setFilter({})} aria-label="Clear project filter"><X size={14} /></button></div>}
+          <NavLink to="/new-ticket" className="primary-button raise-button"><CirclePlus size={20} /> Raise New Ticket</NavLink>} />
+      {chips.length > 0 && <div className="filter-chips">{chips.map(([key, text]) => <span className="filter-chip" key={key}>{text}<button type="button" onClick={() => clearChip(key)} aria-label={`Remove filter: ${text}`}><X size={14} /></button></span>)}</div>}
       <section className="panel tickets-panel">
         <div className="ticket-toolbar">
           <label className="table-search"><Search size={16} /><input placeholder="Search tickets..." value={search} onChange={(event) => setSearch(event.target.value)} /></label>
-          <select className="select-control" value={filter.status || ''} onChange={(event) => setFilter((old) => ({ ...old, status: event.target.value }))}>
-            <option value="">All statuses</option><option>Open</option><option>Assigned</option><option>In Progress</option><option>On Hold</option><option>Resolved</option><option>Closed</option><option value="Overdue">Overdue</option>
-          </select>
-          <select className="select-control" value={filter.urgency || ''} onChange={(event) => setFilter((old) => ({ ...old, urgency: event.target.value }))}>
-            <option value="">All urgency</option>{[...new Set([...lookups.urgencies, ...tickets.map((ticket) => ticket.urgency)])].map((urgency) => <option key={urgency}>{urgency}</option>)}
-          </select>
+          <SearchSelect label="Status filter" value={filter.status || ''} onChange={(status) => setFilter((old) => ({ ...old, status, view: undefined }))}
+            options={[{ value: '', label: 'All statuses' }, 'Open', 'Assigned', 'In Progress', 'On Hold', 'Resolved', 'Closed', 'Overdue']} />
+          <SearchSelect label="Urgency filter" value={filter.urgency || ''} onChange={(urgency) => setFilter((old) => ({ ...old, urgency }))}
+            options={[{ value: '', label: 'All urgency' }, ...new Set([...lookups.urgencies, ...tickets.map((ticket) => ticket.urgency)])]} />
           <button className="secondary-button" onClick={exportCsv}><ArrowDown size={15} /> Export CSV</button>
         </div>
         {loading ? <div className="loading-state">Loading tickets…</div> : <TicketTable tickets={filtered} onStatusChange={onStatusChange} onDone={onDone} editableStatuses={(roleStatusOptions[user.role] || []).filter((status) => lookups.statuses.includes(status))} />}
       </section>
-    </div>
-  );
-}
-
-function ProjectPicker({ options, value, onChange }) {
-  const [open, setOpen] = useState(false);
-  const [typed, setTyped] = useState(false);
-  const [active, setActive] = useState(-1);
-  const inputRef = useRef(null);
-  const listRef = useRef(null);
-  const search = value.trim().toLowerCase();
-  // Show every project until the user types, so a chosen project can be changed easily.
-  const matches = typed && search ? options.filter((option) => option.toLowerCase().includes(search)) : options;
-  const isNew = search && !options.some((option) => option.toLowerCase() === search);
-
-  useEffect(() => {
-    if (open && active >= 0) listRef.current?.children[active]?.scrollIntoView({ block: 'nearest' });
-  }, [open, active]);
-
-  const show = () => {
-    if (open) return;
-    setTyped(false);
-    setActive(options.indexOf(value));
-    setOpen(true);
-  };
-  const choose = (option) => {
-    onChange(option);
-    setOpen(false);
-  };
-  const onKeyDown = (event) => {
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      event.preventDefault();
-      if (!open) return show();
-      const step = event.key === 'ArrowDown' ? 1 : -1;
-      setActive((current) => Math.max(0, Math.min(matches.length - 1, current + step)));
-    } else if (event.key === 'Enter' && open) {
-      event.preventDefault();
-      if (matches[active]) choose(matches[active]);
-      else setOpen(false);
-    } else if (event.key === 'Escape') setOpen(false);
-  };
-
-  return (
-    <div className="form-field project-picker">
-      <label htmlFor="project-input">Project Name *</label>
-      <div className="project-picker-control">
-        <input id="project-input" ref={inputRef} required autoComplete="off" placeholder="Choose or type a project"
-          role="combobox" aria-expanded={open} aria-controls="project-list" aria-autocomplete="list"
-          aria-activedescendant={open && matches[active] ? `project-option-${active}` : undefined}
-          value={value} onClick={show} onKeyDown={onKeyDown} onBlur={() => setOpen(false)}
-          onChange={(event) => { onChange(event.target.value); setTyped(true); setActive(-1); setOpen(true); }} />
-        <button type="button" tabIndex={-1} aria-label="Show projects" onMouseDown={(event) => event.preventDefault()}
-          onClick={() => { inputRef.current.focus(); if (open) setOpen(false); else show(); }}><ChevronDown size={15} /></button>
-        {open && (
-          <div className="project-menu" onMouseDown={(event) => event.preventDefault()}>
-            <ul id="project-list" role="listbox" aria-label="Projects" ref={listRef}>
-              {matches.map((option, index) => (
-                <li key={option} id={`project-option-${index}`} role="option" aria-selected={option === value}
-                  className={index === active ? 'active' : ''} onMouseEnter={() => setActive(index)} onClick={() => choose(option)}>
-                  <span>{option}</span>{option === value && <Check size={14} />}
-                </li>
-              ))}
-            </ul>
-            {typed && isNew && <p>“{value.trim()}” will be added as a new project.</p>}
-            {!options.length && !search && <p>No projects yet. Type a name to add one.</p>}
-          </div>
-        )}
-      </div>
     </div>
   );
 }
@@ -601,15 +583,13 @@ function NewTicket({ lookups, onCreate }) {
       <form className="panel ticket-form" onSubmit={submit}>
         <div className="form-section-title"><Ticket size={17} /><div><b>Ticket information</b><span>Required fields are marked with an asterisk.</span></div></div>
         <div className="form-grid">
-          {fields.map(([name, label, options]) => name === 'project'
-            ? <ProjectPicker key={name} options={options} value={values.project || ''} onChange={(value) => change('project', value)} />
-            : (
+          {fields.map(([name, label, options]) => (
             <label key={name} className="form-field"><span>{label}{name === 'category' ? '' : ' *'}</span>
               {options === 'date'
                 ? <input type="date" required value={values[name] || ''} onChange={(event) => change(name, event.target.value)} />
-                : <select required={name !== 'category'} value={values[name] || ''} onChange={(event) => change(name, event.target.value)}>
-                  <option value="">Select {label}</option>{options.map((option) => <option key={option}>{option}</option>)}
-                </select>}
+                : <SearchSelect id={`ticket-${name}`} label={label} required={name !== 'category'} value={values[name] || ''}
+                  placeholder={name === 'project' ? 'Choose or type a project' : `Select ${label}`} allowNew={name === 'project' ? 'will be added as a new project.' : ''}
+                  options={name === 'category' ? [{ value: '', label: 'No category' }, ...options] : options} onChange={(value) => change(name, value)} />}
             </label>
           ))}
           <label className="form-field full-field"><span>Issue / Detailed Problem Explanation *</span>
@@ -962,7 +942,7 @@ function UsersPage() {
         <div className="form-grid user-form-grid">
           <label className="form-field"><span>Full name</span><input required minLength="2" value={values.displayName} onChange={(event) => setValues({ ...values, displayName: event.target.value })} /></label>
           <label className="form-field"><span>Email address</span><input required type="email" name="new-user-email" autoComplete="off" placeholder="name@company.com" value={values.email} onChange={(event) => setValues({ ...values, email: event.target.value })} /></label>
-          <label className="form-field"><span>Role</span><select value={values.role} onChange={(event) => setValues({ ...values, role: event.target.value })}>{roles.map((role) => <option key={role}>{role}</option>)}</select></label>
+          <label className="form-field"><span>Role</span><SearchSelect label="Role" required value={values.role} options={roles} onChange={(role) => setValues({ ...values, role })} /></label>
           <label className="form-field"><span>Initial password</span><input required type="password" name="new-user-password" autoComplete="new-password" minLength="12" value={values.password} onChange={(event) => setValues({ ...values, password: event.target.value })} /></label>
         </div>
         <div className="form-footer"><button className="primary-button" disabled={saving}>{saving ? 'Creating…' : 'Create account'}<UserPlus size={15} /></button></div>
@@ -976,7 +956,7 @@ function UsersPage() {
                 onChange={(event) => setEditing({ ...editing, email: event.target.value })} onKeyDown={(event) => { if (event.key === 'Escape') setEditing(null); }} />
               <button className="primary-button">Save</button><button type="button" className="secondary-button" onClick={() => setEditing(null)}>Cancel</button>
             </form>
-            : <span className="email-view">{user.email}<button type="button" className="secondary-button" aria-label={`Edit email of ${user.displayName}`} onClick={() => setEditing({ id: user.id, email: user.email })}>Edit</button></span>}</td><td><select className="select-control role-select" value={user.role} onChange={(event) => setRole(user, event.target.value)}>{roles.map((role) => <option key={role}>{role}</option>)}</select></td><td>{user.active ? 'Active' : 'Inactive'}</td><td><button className="secondary-button user-toggle" onClick={() => setActive(user)}>{user.active ? 'Deactivate' : 'Reactivate'}</button></td></tr>)}</tbody>
+            : <span className="email-view">{user.email}<button type="button" className="secondary-button" aria-label={`Edit email of ${user.displayName}`} onClick={() => setEditing({ id: user.id, email: user.email })}>Edit</button></span>}</td><td><SearchSelect className="role-select" label={`Role of ${user.displayName}`} value={user.role} options={roles} onChange={(role) => setRole(user, role)} /></td><td>{user.active ? 'Active' : 'Inactive'}</td><td><button className="secondary-button user-toggle" onClick={() => setActive(user)}>{user.active ? 'Deactivate' : 'Reactivate'}</button></td></tr>)}</tbody>
         </table></div>
       </section>
     </div>
@@ -1141,7 +1121,7 @@ export default function App() {
     }
   };
   const markDone = async (ticket) => {
-    if (!window.confirm(`Mark ${ticket.ticket_number} (${ticket.project}) as done today?`)) return;
+    if (!window.confirm(`Mark ${ticket.ticket_number} (${ticket.project}) as complete today?`)) return;
     try {
       await api.markDone(ticket.id);
       await loadData();
@@ -1168,8 +1148,10 @@ export default function App() {
       setNotificationError(requestError.message);
     }
   };
-  const chooseFilter = (status = '', project = '', employee = '', urgency = '') => {
-    setTicketFilter({ status, project, employee, urgency });
+  // Opens the ticket list with exactly the tickets behind the dashboard item that was clicked.
+  const chooseFilter = (filter) => {
+    setSearch('');
+    setTicketFilter(filter);
     navigate('/tickets');
   };
   const changeDateRange = (days) => {
@@ -1220,9 +1202,9 @@ export default function App() {
         {error && <div className="global-error"><AlertCircle size={17} /><span>{error}</span><button onClick={() => setError('')} aria-label="Dismiss error"><X size={16} /></button></div>}
         <Routes>
           <Route path="/" element={<Dashboard summary={summary} loading={loading} onFilter={chooseFilter} onRangeChange={changeDateRange} dateRange={dateRange} />} />
-          <Route path="/tickets" element={<TicketsPage title="Help Ticket Management" onDone={mayMarkDone ? markDone : null} tickets={tickets} loading={loading} search={globalSearch} setSearch={setSearch} filter={ticketFilter} setFilter={setTicketFilter} onStatusChange={mayUpdateStatus ? updateStatus : null} user={authUser} lookups={lookups} />} />
+          <Route path="/tickets" element={<TicketsPage title="Help Ticket Management" onDone={mayMarkDone ? markDone : null} tickets={tickets} loading={loading} search={globalSearch} setSearch={setSearch} filter={ticketFilter} setFilter={setTicketFilter} onStatusChange={mayUpdateStatus ? updateStatus : null} user={authUser} lookups={lookups} dateRange={dateRange} onRangeChange={changeDateRange} />} />
           <Route path="/new-ticket" element={allowRole(authUser, ['Administrator', 'PC Accountable', 'Ticket Creator'], lookups.urgencies.length ? <NewTicket lookups={lookups} onCreate={handleCreate} /> : <div className="loading-state">Loading form…</div>)} />
-          <Route path="/assigned" element={allowRole(authUser, ['Administrator', 'Assigned Employee'], <TicketsPage title="My Assigned Tickets" onDone={mayMarkDone ? markDone : null} tickets={tickets} loading={loading} search={globalSearch} setSearch={setSearch} filter={ticketFilter} setFilter={setTicketFilter} onStatusChange={mayUpdateStatus ? updateStatus : null} user={authUser} lookups={lookups} />)} />
+          <Route path="/assigned" element={allowRole(authUser, ['Administrator', 'Assigned Employee'], <TicketsPage title="My Assigned Tickets" onDone={mayMarkDone ? markDone : null} tickets={tickets} loading={loading} search={globalSearch} setSearch={setSearch} filter={ticketFilter} setFilter={setTicketFilter} onStatusChange={mayUpdateStatus ? updateStatus : null} user={authUser} lookups={lookups} dateRange={dateRange} onRangeChange={changeDateRange} />)} />
           <Route path="/projects" element={allowRole(authUser, ['Administrator', 'Management', 'PC Accountable'], <InsightsPage title="Project-wise Tickets" icon={BriefcaseBusiness} summary={summary || emptySummary} />)} />
           <Route path="/performance" element={allowRole(authUser, ['Administrator', 'Management'], <EmployeePerformancePage summary={summary || emptySummary} />)} />
           <Route path="/departments" element={allowRole(authUser, ['Administrator', 'Management'], <DepartmentReportsPage summary={summary || emptySummary} />)} />

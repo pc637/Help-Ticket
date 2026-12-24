@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Activity, AlertCircle, BriefcaseBusiness, ListChecks, Pencil, Plus, ShieldCheck, Ticket, Trash2, UsersRound, X } from 'lucide-react';
 import { api } from './api.js';
+import { SearchSelect } from './SearchSelect.jsx';
 
 const dayCount = (days) => `${days} day${days === 1 ? '' : 's'}`;
 const description = { key: 'description', label: 'Description', maxLength: 300 };
@@ -52,7 +53,7 @@ function SettingDialog({ tab, row, priorities, onClose, onSaved }) {
   useEffect(() => {
     if (!dialogRef.current.open) dialogRef.current.showModal();
     // Start typing straight away instead of landing on the close button.
-    dialogRef.current.querySelector('input, select')?.focus();
+    dialogRef.current.querySelector('input')?.focus();
   }, []);
   const change = (key) => (event) => setValues({ ...values, [key]: event.target.value });
   const save = async (event) => {
@@ -79,10 +80,8 @@ function SettingDialog({ tab, row, priorities, onClose, onSaved }) {
         {tab.fields.map(({ key, label, number, options, maxLength }) => (
           <label className="form-field" key={key}><span>{label}{number ? ' *' : ''}</span>
             {options
-              ? <select value={values[key] || ''} onChange={change(key)}>
-                {options === 'priorities' && <option value="">Any urgency</option>}
-                {(options === 'priorities' ? priorities.map((item) => item.name) : options).map((option) => <option key={option}>{option}</option>)}
-              </select>
+              ? <SearchSelect label={label} required value={values[key] || ''} onChange={(value) => setValues({ ...values, [key]: value })}
+                options={options === 'priorities' ? [{ value: '', label: 'Any urgency' }, ...priorities.map((item) => item.name)] : options} />
               : <input type={number ? 'number' : 'text'} min={number ? 1 : undefined} max={number ? 365 : undefined}
                 required={number} maxLength={maxLength} value={values[key] ?? ''} onChange={change(key)} />}
           </label>
